@@ -1,0 +1,696 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace SeeThroughAirframe
+{
+    internal sealed class TargetOutlineTracker
+    {
+        private const int MaxTargets = 64;
+
+        private enum TargetClass
+        {
+            Unknown = 0,
+            Aircraft = 1,
+            Ground = 2,
+            Ship = 3,
+            Building = 4
+        }
+
+        private sealed class Candidate
+        {
+            public PersistentID Id;
+            public Unit Unit;
+            public Vector3 Position;
+            public float Radius;
+            public bool Live;
+            public bool Enemy;
+            public TargetClass Class;
+            public float Distance;
+            public bool LineOfSight = true;
+            public bool LineOfSightKnown;
+        }
+
+        private readonly Vector4[] _targetData = new Vector4[MaxTargets];
+        private readonly Vector4[] _targetMeta = new Vector4[MaxTargets];
+        private readonly Dictionary<PersistentID, Candidate> _byId =
+            new Dictionary<PersistentID, Candidate>();
+        private readonly List<Candidate> _candidates = new List<Candidate>();
+        private readonly Dictionary<PersistentID, float> _radiusCache =
+            new Dictionary<PersistentID, float>();
+        private readonly Dictionary<PersistentID, bool> _enemyCache =
+            new Dictionary<PersistentID, bool>();
+        private readonly Dictionary<PersistentID, TargetClass> _classCache =
+            new Dictionary<PersistentID, TargetClass>();
+        private bool _cleared;
+        private bool _collectionInitialized;
+
+        public int ActiveCount => _candidates.Count;
+
+        public void BuildDebugInfo(
+            List<TargetDebugInfo> results,
+            Camera camera)
+        {
+            if (results == null)
+            {
+                return;
+            }
+
+            results.Clear();
+            for (int i = 0; i < _candidates.Count; i++)
+            {
+                Candidate candidate = _candidates[i];
+                if (candidate == null)
+                {
+                    continue;
+                }
+
+                bool onScreen = false;
+                if (camera != null)
+                {
+                    Vector3 viewport = camera.WorldToViewportPoint(
+                        candidate.Position);
+                    onScreen =
+                        viewport.z > 0f &&
+                        viewport.x >= 0f && viewport.x <= 1f &&
+                        viewport.y >= 0f && viewport.y <= 1f;
+                }
+
+                results.Add(
+                    new TargetDebugInfo
+                    {
+                        Name = candidate.Unit != null
+                            ? candidate.Unit.name
+                            : candidate.Id.ToString(),
+                        Class = candidate.Class.ToString(),
+                        Distance = candidate.Distance,
+                        Live = candidate.Live,
+                        Enemy = candidate.Enemy,
+                        OnScreen = onScreen
+                    });
+            }
+        }
+
+        public void Reset()
+        {
+            if (_cleared)
+            {
+                return;
+            }
+
+            _cleared = true;
+            _byId.Clear();
+            _candidates.Clear();
+            _radiusCache.Clear();
+            _enemyCache.Clear();
+            _classCache.Clear();
+            Shader.SetGlobalFloat(PilotVisionGlobals.TargetCount, 0f);
+            Shader.SetGlobalFloat(PilotVisionGlobals.TargetOpacity, 0f);
+            _collectionInitialized = false;
+        }
+
+        public void UpdateGlobals(
+            Aircraft localAircraft,
+            Camera flirCamera,
+            float maxRange,
+            int maxCount,
+            bool showLastKnown,
+            TargetMarkingMode markingMode,
+            bool enemyAircraft,
+            bool enemyGround,
+            bool enemyShips,
+            bool enemyBuildings,
+            bool neutrals,
+            bool unknown,
+            bool requireLineOfSight,
+            float viewportMargin,
+            bool enabled,
+            float blend,
+            Color targetColor,
+            float lastKnownOpacity,
+            float borderWidth,
+            float gap,
+            float armLength,
+            float rotation,
+            float markerOpacity,
+            TargetOutlineStyle style,
+            float sizeScale,
+            TargetScaleMode scaleMode,
+            float screenSize,
+            float minScreenSize,
+            float maxScreenSize,
+            float markerScale,
+            float markerAspect,
+            bool refreshCandidates)
+        {
+            if (!enabled ||
+                blend <= 0.001f ||
+                localAircraft == null ||
+                flirCamera == null)
+            {
+                Reset();
+                return;
+            }
+
+            _cleared = false;
+            if (refreshCandidates || !_collectionInitialized)
+            {
+                CollectCandidates(
+                    localAircraft,
+                    flirCamera,
+                    maxRange,
+                    showLastKnown,
+                    markingMode,
+                    enemyAircraft,
+                    enemyGround,
+                    enemyShips,
+                    enemyBuildings,
+                    neutrals,
+                    unknown);
+                _collectionInitialized = true;
+            }
+            else
+            {
+                RefreshCachedPositions(flirCamera);
+            }
+
+            PublishTargets(
+                flirCamera,
+                maxCount,
+                requireLineOfSight,
+                refreshCandidates,
+                viewportMargin,
+                blend,
+                targetColor,
+                lastKnownOpacity,
+                borderWidth,
+                gap,
+                armLength,
+                rotation,
+                markerOpacity,
+                style,
+                sizeScale,
+                scaleMode,
+                screenSize,
+                minScreenSize,
+                maxScreenSize,
+                markerScale,
+                markerAspect);
+        }
+
+        private void CollectCandidates(
+            Aircraft localAircraft,
+            Camera flirCamera,
+            float maxRange,
+            bool showLastKnown,
+            TargetMarkingMode markingMode,
+            bool enemyAircraft,
+            bool enemyGround,
+            bool enemyShips,
+            bool enemyBuildings,
+            bool neutrals,
+            bool unknown)
+        {
+            _byId.Clear();
+            _candidates.Clear();
+
+            FactionHQ hq = localAircraft.NetworkHQ;
+            if (hq != null && markingMode != TargetMarkingMode.ExplicitTargetsOnly)
+            {
+                foreach (KeyValuePair<PersistentID, TrackingInfo> entry in hq.trackingDatabase)
+                {
+                    TrackingInfo info = entry.Value;
+                    if (info == null)
+                    {
+                        continue;
+                    }
+
+                    Unit unit;
+                    bool hasUnit = info.TryGetUnit(out unit) && unit != null && !unit.disabled;
+                    bool live = hasUnit && info.Observed();
+
+                    if (!live && !showLastKnown)
+                    {
+                        continue;
+                    }
+
+                    bool enemy;
+                    TargetClass targetClass;
+                    if (hasUnit)
+                    {
+                        if (unit == localAircraft ||
+                            unit.NetworkHQ == localAircraft.NetworkHQ)
+                        {
+                            continue;
+                        }
+
+                        enemy = unit.NetworkHQ != null;
+                        targetClass = Classify(unit);
+                        _enemyCache[info.id] = enemy;
+                        _classCache[info.id] = targetClass;
+                    }
+                    else
+                    {
+                        _enemyCache.TryGetValue(info.id, out enemy);
+                        if (!_classCache.TryGetValue(info.id, out targetClass))
+                        {
+                            targetClass = TargetClass.Unknown;
+                        }
+                    }
+
+                    if (!IsAllowed(
+                            enemy,
+                            targetClass,
+                            markingMode,
+                            enemyAircraft,
+                            enemyGround,
+                            enemyShips,
+                            enemyBuildings,
+                            neutrals,
+                            unknown))
+                    {
+                        continue;
+                    }
+
+                    Vector3 position = live
+                        ? unit.transform.position
+                        : info.lastKnownPosition.AsVector3();
+
+                    float radius;
+                    if (hasUnit && unit.maxRadius > 0.01f)
+                    {
+                        radius = unit.maxRadius;
+                        _radiusCache[info.id] = radius;
+                    }
+                    else if (!_radiusCache.TryGetValue(info.id, out radius))
+                    {
+                        radius = 8f;
+                    }
+
+                    AddCandidate(
+                        info.id,
+                        hasUnit ? unit : null,
+                        position,
+                        radius,
+                        live,
+                        enemy,
+                        targetClass,
+                        flirCamera.transform.position,
+                        maxRange);
+                }
+            }
+
+            List<Unit> knownTargets = localAircraft.weaponManager != null
+                ? localAircraft.weaponManager.GetTargetList()
+                : null;
+
+            if (knownTargets != null)
+            {
+                for (int i = 0; i < knownTargets.Count; i++)
+                {
+                    Unit unit = knownTargets[i];
+                    if (unit == null || unit == localAircraft || unit.disabled)
+                    {
+                        continue;
+                    }
+
+                    if (unit.NetworkHQ == localAircraft.NetworkHQ)
+                    {
+                        continue;
+                    }
+
+                    bool enemy = unit.NetworkHQ != null;
+                    TargetClass targetClass = Classify(unit);
+                    if (!IsAllowed(
+                            enemy,
+                            targetClass,
+                            markingMode,
+                            enemyAircraft,
+                            enemyGround,
+                            enemyShips,
+                            enemyBuildings,
+                            neutrals,
+                            unknown))
+                    {
+                        continue;
+                    }
+
+                    _enemyCache[unit.persistentID] = enemy;
+                    _classCache[unit.persistentID] = targetClass;
+                    float radius = unit.maxRadius > 0.01f ? unit.maxRadius : 8f;
+                    _radiusCache[unit.persistentID] = radius;
+                    AddCandidate(
+                        unit.persistentID,
+                        unit,
+                        unit.transform.position,
+                        radius,
+                        true,
+                        enemy,
+                        targetClass,
+                        flirCamera.transform.position,
+                        maxRange);
+                }
+            }
+
+            _candidates.Sort(CompareCandidates);
+        }
+
+        private void RefreshCachedPositions(Camera flirCamera)
+        {
+            if (flirCamera == null)
+            {
+                return;
+            }
+
+            Vector3 cameraPosition = flirCamera.transform.position;
+            for (int i = 0; i < _candidates.Count; i++)
+            {
+                Candidate candidate = _candidates[i];
+                if (candidate == null ||
+                    candidate.Unit == null ||
+                    candidate.Unit.disabled)
+                {
+                    continue;
+                }
+
+                candidate.Position = candidate.Unit.transform.position;
+                candidate.Distance = Vector3.Distance(
+                    cameraPosition,
+                    candidate.Position);
+                if (candidate.Unit.maxRadius > 0.01f)
+                {
+                    candidate.Radius = candidate.Unit.maxRadius;
+                }
+            }
+        }
+
+        private void PublishTargets(
+            Camera flirCamera,
+            int maxCount,
+            bool requireLineOfSight,
+            bool refreshLineOfSight,
+            float viewportMargin,
+            float blend,
+            Color targetColor,
+            float lastKnownOpacity,
+            float borderWidth,
+            float gap,
+            float armLength,
+            float rotation,
+            float markerOpacity,
+            TargetOutlineStyle style,
+            float sizeScale,
+            TargetScaleMode scaleMode,
+            float screenSize,
+            float minScreenSize,
+            float maxScreenSize,
+            float markerScale,
+            float markerAspect)
+        {
+            int limit = Mathf.Clamp(maxCount, 1, MaxTargets);
+            int count = 0;
+            float halfFovTan = Mathf.Tan(flirCamera.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            float aspect = Mathf.Max(flirCamera.aspect, 0.1f);
+            float margin = Mathf.Clamp(viewportMargin, 0f, 0.2f);
+
+            for (int i = 0; i < _candidates.Count && count < limit; i++)
+            {
+                Candidate candidate = _candidates[i];
+                Vector3 viewport = flirCamera.WorldToViewportPoint(candidate.Position);
+                if (viewport.z <= 0f ||
+                    viewport.x < -margin || viewport.x > 1f + margin ||
+                    viewport.y < -margin || viewport.y > 1f + margin)
+                {
+                    continue;
+                }
+
+                if (requireLineOfSight)
+                {
+                    if (refreshLineOfSight ||
+                        !candidate.LineOfSightKnown)
+                    {
+                        candidate.LineOfSight =
+                            HasLineOfSight(candidate, flirCamera);
+                        candidate.LineOfSightKnown = true;
+                    }
+
+                    if (!candidate.LineOfSight)
+                    {
+                        continue;
+                    }
+                }
+
+                float distance = Mathf.Max(candidate.Distance, 1f);
+                float worldHalf = candidate.Radius /
+                                  Mathf.Max(0.01f, distance * halfFovTan);
+                float baseHalf;
+                if (scaleMode == TargetScaleMode.ScreenSize)
+                {
+                    baseHalf = Mathf.Max(0.002f, screenSize) *
+                               Mathf.Max(0.05f, markerScale);
+                }
+                else
+                {
+                    baseHalf = worldHalf *
+                               Mathf.Max(sizeScale, 0.05f) *
+                               Mathf.Max(markerScale, 0.05f);
+                    if (scaleMode == TargetScaleMode.Hybrid)
+                    {
+                        baseHalf = Mathf.Clamp(
+                            baseHalf,
+                            Mathf.Min(minScreenSize, maxScreenSize),
+                            Mathf.Max(minScreenSize, maxScreenSize));
+                    }
+                    else
+                    {
+                        baseHalf = Mathf.Clamp(baseHalf, 0.002f, 0.5f);
+                    }
+                }
+
+                float halfHeight = baseHalf;
+                float halfWidth = halfHeight /
+                                  aspect *
+                                  Mathf.Max(0.1f, markerAspect);
+
+                _targetData[count] = new Vector4(viewport.x, viewport.y, halfWidth, halfHeight);
+                _targetMeta[count] = new Vector4(candidate.Live ? 1f : 0f, 0f, 0f, 0f);
+                count++;
+            }
+
+            Shader.SetGlobalVectorArray(PilotVisionGlobals.Targets, _targetData);
+            Shader.SetGlobalVectorArray(PilotVisionGlobals.TargetMeta, _targetMeta);
+            Shader.SetGlobalFloat(PilotVisionGlobals.TargetCount, count);
+
+            Color color = targetColor;
+            Shader.SetGlobalColor(PilotVisionGlobals.TargetColor, color);
+            Shader.SetGlobalFloat(
+                PilotVisionGlobals.TargetOpacity,
+                blend * Mathf.Clamp01(color.a));
+            Shader.SetGlobalFloat(
+                PilotVisionGlobals.TargetLastKnownOpacity,
+                Mathf.Clamp01(lastKnownOpacity));
+            Shader.SetGlobalFloat(
+                PilotVisionGlobals.TargetThickness,
+                Mathf.Max(borderWidth, 0.0005f));
+            Shader.SetGlobalFloat(
+                PilotVisionGlobals.TargetGap,
+                Mathf.Clamp01(gap));
+            Shader.SetGlobalFloat(
+                PilotVisionGlobals.TargetArmLength,
+                Mathf.Clamp(armLength, 0.05f, 1f));
+            Shader.SetGlobalFloat(
+                PilotVisionGlobals.TargetRotation,
+                rotation);
+            Shader.SetGlobalFloat(
+                PilotVisionGlobals.TargetMarkerOpacity,
+                Mathf.Clamp01(markerOpacity));
+            Shader.SetGlobalFloat(
+                PilotVisionGlobals.TargetStyle,
+                (float)(int)style);
+        }
+
+
+        private static TargetClass Classify(Unit unit)
+        {
+            if (unit is Aircraft)
+            {
+                return TargetClass.Aircraft;
+            }
+
+            if (unit is GroundVehicle)
+            {
+                return TargetClass.Ground;
+            }
+
+            if (unit is Ship)
+            {
+                return TargetClass.Ship;
+            }
+
+            if (unit is Building)
+            {
+                return TargetClass.Building;
+            }
+
+            return TargetClass.Unknown;
+        }
+
+        private static bool IsAllowed(
+            bool enemy,
+            TargetClass targetClass,
+            TargetMarkingMode markingMode,
+            bool enemyAircraft,
+            bool enemyGround,
+            bool enemyShips,
+            bool enemyBuildings,
+            bool neutrals,
+            bool unknown)
+        {
+            if (targetClass == TargetClass.Unknown)
+            {
+                return unknown;
+            }
+
+            if (!enemy)
+            {
+                if (!neutrals)
+                {
+                    return false;
+                }
+
+                return markingMode != TargetMarkingMode.EnemyAircraftGroundShips ||
+                       targetClass != TargetClass.Building;
+            }
+
+            if (markingMode == TargetMarkingMode.EnemyAircraftGroundShips &&
+                targetClass == TargetClass.Building)
+            {
+                return false;
+            }
+
+            switch (targetClass)
+            {
+                case TargetClass.Aircraft:
+                    return enemyAircraft;
+                case TargetClass.Ground:
+                    return enemyGround;
+                case TargetClass.Ship:
+                    return enemyShips;
+                case TargetClass.Building:
+                    return enemyBuildings;
+                default:
+                    return unknown;
+            }
+        }
+
+        private static bool HasLineOfSight(
+            Candidate candidate,
+            Camera camera)
+        {
+            if (candidate == null || camera == null)
+            {
+                return false;
+            }
+
+            Vector3 end = candidate.Position;
+            Vector3 start = camera.transform.position +
+                            camera.transform.forward *
+                            (camera.nearClipPlane + 0.25f);
+            float distance = Vector3.Distance(start, end);
+            if (distance <= camera.nearClipPlane + 0.3f)
+            {
+                return true;
+            }
+
+            int mask = ~((1 << OwnAircraftIsolation.PanelLayer) |
+                         (1 << OwnAircraftIsolation.CockpitExternalLayer) |
+                         (1 << OwnAircraftIsolation.FeedLayer) |
+                         (1 << OwnAircraftIsolation.WorldOnlyLayer) |
+                         (1 << 5));
+            RaycastHit hit;
+            if (!Physics.Linecast(
+                    start,
+                    end,
+                    out hit,
+                    mask,
+                    QueryTriggerInteraction.Ignore))
+            {
+                return true;
+            }
+
+            Unit hitUnit = hit.collider != null
+                ? hit.collider.GetComponentInParent<Unit>()
+                : null;
+            if (candidate.Unit != null && hitUnit == candidate.Unit)
+            {
+                return true;
+            }
+
+            return hit.distance >= distance - 1.5f;
+        }
+
+        private void AddCandidate(
+            PersistentID id,
+            Unit unit,
+            Vector3 position,
+            float radius,
+            bool live,
+            bool enemy,
+            TargetClass targetClass,
+            Vector3 cameraPosition,
+            float maxRange)
+        {
+            float distance = Vector3.Distance(cameraPosition, position);
+            if (distance > maxRange)
+            {
+                return;
+            }
+
+            Candidate existing;
+            if (_byId.TryGetValue(id, out existing))
+            {
+                if (live && !existing.Live)
+                {
+                    existing.Unit = unit;
+                    existing.Position = position;
+                    existing.Radius = radius;
+                    existing.Live = true;
+                    existing.Enemy = enemy;
+                    existing.Class = targetClass;
+                    existing.Distance = distance;
+                }
+
+                return;
+            }
+
+            Candidate candidate = new Candidate
+            {
+                Id = id,
+                Unit = unit,
+                Position = position,
+                Radius = radius,
+                Live = live,
+                Enemy = enemy,
+                Class = targetClass,
+                Distance = distance
+            };
+
+            _byId.Add(id, candidate);
+            _candidates.Add(candidate);
+        }
+
+        private static int CompareCandidates(Candidate a, Candidate b)
+        {
+            return a.Distance.CompareTo(b.Distance);
+        }
+    }
+
+    internal sealed class TargetDebugInfo
+    {
+        public string Name;
+        public string Class;
+        public float Distance;
+        public bool Live;
+        public bool Enemy;
+        public bool OnScreen;
+    }
+}
