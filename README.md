@@ -13,7 +13,7 @@ description goes here
 ### CCTV
 ### LIGHT AMP
 ### TGP
-Targeting Pod Mode (TGP) is a head-fixed display in a configurable corner. The camera tracks the selected target. If none are available, itll enter search mode and aquire a target by itself within a 10km range. Shows enemy flight & navigation data. Selected target is contoured by the FLIR mode.
+Targeting Pod Mode (TGP) is a head-fixed display in a configurable corner. The camera tracks the selected target. If none are available, itll enter search mode and acquire a target by itself within a 10km range. Shows enemy flight & navigation data. Selected target is contoured by the FLIR mode.
 
 ## AR CANOPY
 
