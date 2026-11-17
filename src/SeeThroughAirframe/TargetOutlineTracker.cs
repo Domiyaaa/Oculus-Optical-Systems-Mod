@@ -48,8 +48,16 @@ namespace SeeThroughAirframe
             new Dictionary<PersistentID, TargetClass>();
         private bool _cleared;
         private bool _collectionInitialized;
+        private Aircraft _localAircraft;
+        private int _publishedCount;
+        private int _publishedLiveCount;
+        private int _publishedLastKnownCount;
 
         public int ActiveCount => _candidates.Count;
+        public int PublishedCount => _publishedCount;
+        public int PublishedLiveCount => _publishedLiveCount;
+        public int PublishedLastKnownCount => _publishedLastKnownCount;
+        public float LastPublishTime { get; private set; }
 
         public int HeldCount
         {
@@ -142,6 +150,11 @@ namespace SeeThroughAirframe
             _radiusCache.Clear();
             _enemyCache.Clear();
             _classCache.Clear();
+            _localAircraft = null;
+            _publishedCount = 0;
+            _publishedLiveCount = 0;
+            _publishedLastKnownCount = 0;
+            LastPublishTime = 0f;
             Shader.SetGlobalFloat(PilotVisionGlobals.TargetCount, 0f);
             Shader.SetGlobalFloat(PilotVisionGlobals.TargetOpacity, 0f);
             _collectionInitialized = false;
@@ -190,6 +203,7 @@ namespace SeeThroughAirframe
                 return;
             }
 
+            _localAircraft = localAircraft;
             _cleared = false;
             if (refreshCandidates || !_collectionInitialized)
             {
@@ -486,6 +500,8 @@ namespace SeeThroughAirframe
         {
             int limit = Mathf.Clamp(maxCount, 1, MaxTargets);
             int count = 0;
+            int liveCount = 0;
+            int lastKnownCount = 0;
             float halfFovTan = Mathf.Tan(flirCamera.fieldOfView * 0.5f * Mathf.Deg2Rad);
             float aspect = Mathf.Max(flirCamera.aspect, 0.1f);
             float margin = Mathf.Clamp(viewportMargin, 0f, 0.2f);
@@ -576,9 +592,22 @@ namespace SeeThroughAirframe
 
                 _targetData[count] = new Vector4(viewport.x, viewport.y, halfWidth, halfHeight);
                 _targetMeta[count] = new Vector4(candidate.Live ? 1f : 0f, 0f, 0f, 0f);
+                if (candidate.Live)
+                {
+                    liveCount++;
+                }
+                else
+                {
+                    lastKnownCount++;
+                }
+
                 count++;
             }
 
+            _publishedCount = count;
+            _publishedLiveCount = liveCount;
+            _publishedLastKnownCount = lastKnownCount;
+            LastPublishTime = Time.unscaledTime;
             Shader.SetGlobalVectorArray(PilotVisionGlobals.Targets, _targetData);
             Shader.SetGlobalVectorArray(PilotVisionGlobals.TargetMeta, _targetMeta);
             Shader.SetGlobalFloat(PilotVisionGlobals.TargetCount, count);
@@ -685,7 +714,7 @@ namespace SeeThroughAirframe
             }
         }
 
-        private static bool HasLineOfSight(
+        private bool HasLineOfSight(
             Candidate candidate,
             Camera camera)
         {
@@ -694,41 +723,57 @@ namespace SeeThroughAirframe
                 return false;
             }
 
-            Vector3 end = candidate.Position;
+            float lift = Mathf.Clamp(candidate.Radius * 0.5f, 0.5f, 2.5f);
+            Vector3 end = candidate.Position + Vector3.up * lift;
             Vector3 start = camera.transform.position +
                             camera.transform.forward *
-                            (camera.nearClipPlane + 0.25f);
-            float distance = Vector3.Distance(start, end);
-            if (distance <= camera.nearClipPlane + 0.3f)
-            {
-                return true;
-            }
+                            (camera.nearClipPlane + 0.5f);
 
             int mask = ~((1 << OwnAircraftIsolation.PanelLayer) |
                          (1 << OwnAircraftIsolation.CockpitExternalLayer) |
                          (1 << OwnAircraftIsolation.FeedLayer) |
                          (1 << OwnAircraftIsolation.WorldOnlyLayer) |
                          (1 << 5));
-            RaycastHit hit;
-            if (!Physics.Linecast(
-                    start,
-                    end,
-                    out hit,
-                    mask,
-                    QueryTriggerInteraction.Ignore))
+            float tolerance = Mathf.Max(1.5f, candidate.Radius * 1.5f);
+
+            for (int attempt = 0; attempt < 4; attempt++)
             {
-                return true;
+                float distance = Vector3.Distance(start, end);
+                if (distance <= camera.nearClipPlane + 0.3f)
+                {
+                    return true;
+                }
+
+                RaycastHit hit;
+                if (!Physics.Linecast(
+                        start,
+                        end,
+                        out hit,
+                        mask,
+                        QueryTriggerInteraction.Ignore))
+                {
+                    return true;
+                }
+
+                Unit hitUnit = hit.collider != null
+                    ? hit.collider.GetComponentInParent<Unit>()
+                    : null;
+                if (candidate.Unit != null && hitUnit == candidate.Unit)
+                {
+                    return true;
+                }
+
+                if (_localAircraft != null && hitUnit == _localAircraft)
+                {
+                    Vector3 direction = (end - hit.point).normalized;
+                    start = hit.point + direction * 0.1f;
+                    continue;
+                }
+
+                return hit.distance >= distance - tolerance;
             }
 
-            Unit hitUnit = hit.collider != null
-                ? hit.collider.GetComponentInParent<Unit>()
-                : null;
-            if (candidate.Unit != null && hitUnit == candidate.Unit)
-            {
-                return true;
-            }
-
-            return hit.distance >= distance - 1.5f;
+            return false;
         }
 
         private void AddCandidate(

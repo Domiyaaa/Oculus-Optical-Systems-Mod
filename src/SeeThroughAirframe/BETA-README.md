@@ -1,4 +1,4 @@
-# See-Through Airframe 6.7.0-beta.1 — Public Beta
+# See-Through Airframe 6.7.0-beta.3 - Public Beta
 
 This is a public beta. It replaces the stable 6.5.0 install; stable and beta
 cannot be installed side by side.
@@ -12,17 +12,20 @@ Back up:
 3. `BepInEx\plugins\SeeThroughAirframe\Crosshairs\` (presets)
 4. `BepInEx\plugins\SeeThroughAirframe\startupSFX\` (custom audio)
 
-## Fresh config
+## Config
 
-The beta uses a fresh config. After backing up the stable config, move or
-delete:
+Beta.3 can use an existing beta.1 or beta.2 config. The removed
+`Hide Base HUD Marker Sprites` key is ignored. Applying the performance profile
+now sets the target-mask collect rate to 15 Hz; mask rendering itself follows
+the FLIR feed.
+
+For a completely clean test, move or delete the config file before launch:
 
 ```text
 BepInEx\config\com.yaeger.seethroughairframe.cfg
 ```
 
-The beta will generate defaults on first launch. Crosshair presets and
-startupSFX audio are not deleted.
+Crosshair presets and startupSFX audio are not deleted.
 
 ## Install
 
@@ -30,10 +33,22 @@ startupSFX audio are not deleted.
 2. Remove or rename the existing `BepInEx\plugins\SeeThroughAirframe` folder.
 3. Extract the beta package into the game folder.
 4. Launch the game.
-5. Confirm the BepInEx log shows `See-Through Airframe 6.7.0-beta.1 loaded`.
+5. Confirm the BepInEx log shows `See-Through Airframe 6.7.0-beta.3 loaded`.
 
 DX11 and Vulkan packages are separate. Use the package matching the graphics
 API you launch with.
+
+## Beta.3 fixes
+
+- Re-renders the target mask at the feed rate using the camera matrices of the
+  frame being displayed, so FLIR silhouettes and contours follow movement.
+- Publishes crosshairs immediately before the feed camera renders.
+- Holds silhouette LOS briefly, skips own-aircraft hits, and samples ground
+  targets above their pivots to prevent movement-induced dropouts.
+- Adds mask render/collect age and crosshair counts to F11 and JSON reports.
+
+Base HUD markers and mod markers may duplicate in beta.3. This is intentional
+until a target-selector-safe dedup path is implemented.
 
 ## Startup SFX
 

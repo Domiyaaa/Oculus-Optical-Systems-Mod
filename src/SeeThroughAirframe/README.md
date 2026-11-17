@@ -2,19 +2,19 @@
 
 Nuclear Option BepInEx mod that adds a helmet-projected FLIR display with angular HMD sizing, configurable cockpit see-through modes, feed-metered single-target auto exposure, visual IR glow, target outlines, a true mesh-contour renderer, a target-tracking targeting pod HUD, turret gimbal limits and plan view, and a full in-game settings and crosshair editor.
 
-**Version:** 6.7.0-beta.1  
+**Version:** 6.7.0-beta.3  
 **Game:** Nuclear Option 0.34.6  
 **Loader:** BepInEx 5.4.x (x64)  
 **Tested with:** Unity 2022.3.62f2 / URP 14.0.12
 
-### 6.7.0-beta.1 highlights
+### 6.7.0-beta.3 highlights
 
-- **Public beta:** fresh config required; stable 6.5.0 should be backed up before installing.
-- **Crosshair Editor:** F8 opens in Simple mode on the Crosshair Editor page and Marker Builder sub-tab. Apply Marker saves the preset/config and applies CustomTexture.
-- **Startup lifecycle:** startup plays once per aircraft. L view changes, cockpit re-entry, and AR Canopy toggles never replay it.
-- **Custom startup SFX:** optional OGG/WAV/MP3 audio from `startupSFX`, routed through the Interface mixer. Disabled by default.
-- **Marker dedup:** base HUD marker sprites are alpha-hidden while mod markers own the view; the base target selector stays functional.
-- **Cleanup:** removed the unused TargetContourRenderer, IrSilhouetteMaskRenderer, and selected dead paths.
+- **Moving-silhouette fix:** the target mask now re-renders against the current feed camera every feed frame. The slower `Contour Mask Update Rate` only refreshes unit membership and LOS, so silhouettes no longer freeze or trail while the player or targets move.
+- **Crosshair alignment fix:** target crosshairs publish immediately before the feed camera renders, using the same camera matrices as the FLIR image.
+- **LOS stability:** silhouette LOS is cached for a short hold, own-aircraft hits are skipped, and ground targets are sampled above their pivot. This prevents transient terrain/airframe hits from blanking the whole silhouette layer.
+- **Diagnostics:** F11 and JSON reports now show mask collect/render age, LOS rejection breakdown, and published/live/last-known crosshair counts.
+- **Performance profile:** the profile now uses a 15 Hz target-mask collect rate while mask rendering stays at feed rate.
+- **Target selector restored:** beta.1 alpha-only marker suppression is removed. Base HUD markers and mod markers may duplicate until a safe dedup path exists.
 
 ### 6.5.0 highlights
 

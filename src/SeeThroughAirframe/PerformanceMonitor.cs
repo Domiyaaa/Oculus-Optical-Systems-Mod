@@ -419,7 +419,7 @@ namespace SeeThroughAirframe
                 case PerfSection.Outlines:
                     return "Target outlines";
                 case PerfSection.Contours:
-                    return "Target contours";
+                    return "Target mask";
                 case PerfSection.Isolation:
                     return "Isolation refresh";
                 case PerfSection.RenderTarget:

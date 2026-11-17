@@ -1491,7 +1491,7 @@ namespace SeeThroughAirframe
             SetConfigValue("FLIR", "FLIR Scanlines", 0f);
             SetConfigValue("FLIR", "Noise Reduction", 0f);
             SetConfigValue("FLIR", "Auto Exposure Update Rate", 0.5f);
-            SetConfigValue("FLIR", "Contour Mask Update Rate", 5f);
+            SetConfigValue("FLIR", "Contour Mask Update Rate", 15f);
             SetConfigValue("Targets", "Target Outline Update Rate", 10f);
             SetConfigValue("Targets", "Target Max Count", 16);
             SetConfigValue("Targets", "Max Contour Targets", 16);
@@ -2285,7 +2285,7 @@ namespace SeeThroughAirframe
 
             DrawGuideSection(
                 "AR Canopy",
-                "AR Canopy is included in the standard DX11 and Vulkan 6.7.0-beta.1 packages. " +
+                "AR Canopy is included in the standard DX11 and Vulkan 6.7.0-beta.3 packages. " +
                 "It is optional, starts disabled, and is enabled from " +
                 "F10 > AR Canopy. Once enabled, it activates when you enter the local " +
                 "cockpit. There is no cockpit hotkey.\n\n" +
@@ -2338,8 +2338,8 @@ namespace SeeThroughAirframe
 #if STA_VULKAN
             DrawGuideSection(
                 "Vulkan build",
-                "This is the Vulkan 6.7.0-beta.1 package with full 6.7.0-beta.1 feature parity and a " +
-                "heavy performance-first profile. The DX11 line is also 6.7.0-beta.1. AR Canopy is " +
+                "This is the Vulkan 6.7.0-beta.3 package with full 6.7.0-beta.3 feature parity and a " +
+                "heavy performance-first profile. The DX11 line is also 6.7.0-beta.3. AR Canopy is " +
                 "included in both builds. Launch the game " +
                 "with the Steam option -force-vulkan, or use -force-d3d11 to return to Direct3D 11. " +
                 "The first Vulkan launch applies Low clarity, a 1280x736 feed, 0.4/0.65 resolution " +
@@ -2370,7 +2370,7 @@ namespace SeeThroughAirframe
                 _sectionStyle);
             GUILayout.BeginHorizontal();
             GUILayout.Label(
-                "Current test build: 6.7.0-beta.1. Use F1 for quick actions, F10 for full settings, " +
+                "Current test build: 6.7.0-beta.3. Use F1 for quick actions, F10 for full settings, " +
                 "F11 for live Debug Center data, and F8 for crosshair/contour editing.",
                 _guideStyle,
                 GUILayout.Width(Mathf.Max(500f, _layoutWidth - 220f)));
@@ -2525,7 +2525,7 @@ namespace SeeThroughAirframe
         private static string BuildTesterGuideSummary()
         {
             return
-                "SEE-THROUGH AIRFRAME 6.7.0-beta.1 TESTER QUICK GUIDE\n" +
+                "SEE-THROUGH AIRFRAME 6.7.0-beta.3 TESTER QUICK GUIDE\n" +
                 "F1: Crosshair Settings / Settings / Vision Mode cycle\n" +
                 "F10: full settings. F11: Debug Center. F8: crosshair editor.\n" +
                 "RESET: every F10 row and F8 shape/contour setting has a Reset button.\n" +

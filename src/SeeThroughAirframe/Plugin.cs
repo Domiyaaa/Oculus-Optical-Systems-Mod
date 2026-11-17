@@ -20,11 +20,11 @@ namespace SeeThroughAirframe
         public const string Name = "See-Through Airframe";
 #if STA_VULKAN
         public const string Version = "6.7.0";
-        public const string BuildLabel = "6.7.0-beta.1 Vulkan";
+        public const string BuildLabel = "6.7.0-beta.3 Vulkan";
         public const bool IsVulkanBuild = true;
 #else
         public const string Version = "6.7.0";
-        public const string BuildLabel = "6.7.0-beta.1";
+        public const string BuildLabel = "6.7.0-beta.3";
         public const bool IsVulkanBuild = false;
 #endif
 
@@ -438,7 +438,6 @@ namespace SeeThroughAirframe
         private ConfigEntry<float> _uiFontScale;
 
         private ConfigEntry<bool> _showTargetOutlines;
-        private ConfigEntry<bool> _hideBaseMarkerSprites;
         private ConfigEntry<bool> _enemiesOnly;
         private ConfigEntry<bool> _showLastKnownTargets;
         private ConfigEntry<TargetMarkingMode> _targetMarkingMode;
@@ -597,7 +596,6 @@ namespace SeeThroughAirframe
         private CoffinHudRenderer _coffinHud;
         private ReferenceHudRenderer _referenceHud;
         private ReferenceHudSuppression _referenceHudSuppression;
-        private HudMarkerAlphaSuppression _hudMarkerAlpha;
         private HudTargetContactSource _hudContacts;
         private CoffinHitmarkerTracker _coffinHitmarkers;
         private CoffinNotchTracker _coffinNotches;
@@ -630,13 +628,29 @@ namespace SeeThroughAirframe
             new List<Unit>();
         private readonly List<Unit> _targetMaskSources = new List<Unit>();
         private readonly HashSet<int> _targetMaskSeen = new HashSet<int>();
-        private const float TargetMaskHoldSeconds = 0.25f;
-        private const float TargetMaskActiveGraceSeconds = 0.1f;
+        private const float TargetMaskHoldSeconds = 0.5f;
+        private const float TargetMaskLosHoldSeconds = 0.3f;
 
         private sealed class TargetMaskHoldEntry
         {
             public Unit Unit;
             public float Expires;
+        }
+
+        private enum TargetMaskLosHitKind
+        {
+            None = 0,
+            Terrain = 1,
+            OwnAircraft = 2,
+            Other = 3,
+            Target = 4
+        }
+
+        private struct TargetMaskLosCacheEntry
+        {
+            public bool Visible;
+            public float Expires;
+            public TargetMaskLosHitKind HitKind;
         }
 
         private readonly Dictionary<int, TargetMaskHoldEntry>
@@ -645,14 +659,23 @@ namespace SeeThroughAirframe
         private readonly Dictionary<int, TargetMaskHoldEntry>
             _targetMaskContourHold =
                 new Dictionary<int, TargetMaskHoldEntry>();
+        private readonly Dictionary<int, TargetMaskLosCacheEntry>
+            _targetMaskLosCache =
+                new Dictionary<int, TargetMaskLosCacheEntry>();
         private readonly List<int> _targetMaskHoldRemovals = new List<int>();
-        private float _targetMaskActiveHoldUntil;
+        private readonly List<int> _targetMaskLosRemovals = new List<int>();
         private int _targetMaskHeldCount;
         private float _nextTargetMaskUpdate;
+        private float _targetMaskLastCollectTime;
+        private float _targetMaskLastRenderTime;
         private int _targetMaskSilhouetteDrawn;
         private int _targetMaskContourDrawn;
         private int _targetMaskMapVisibleCount;
         private int _targetMaskLosRejectedCount;
+        private int _targetMaskLosTerrainCount;
+        private int _targetMaskLosOwnAircraftCount;
+        private int _targetMaskLosOtherCount;
+        private Aircraft _targetOutlineAircraft;
 
         private FlirFeedQuad _feedQuad;
         private FlirCameraRig _flirRig;
@@ -1055,7 +1078,6 @@ namespace SeeThroughAirframe
             _referenceHud = new ReferenceHudRenderer();
             _referenceHudSuppression =
                 new ReferenceHudSuppression(Logger.LogInfo);
-            _hudMarkerAlpha = new HudMarkerAlphaSuppression();
             _hudContacts = new HudTargetContactSource();
             _startupSfx = new StartupSfxPlayer(Logger.LogInfo);
             _startupSfx.Initialize(this);
@@ -1872,7 +1894,7 @@ namespace SeeThroughAirframe
                 "Contour Mask Update Rate",
                 30f,
                 new ConfigDescription(
-                    "Target mask collection and render rate.",
+                    "How often target-mask units and line-of-sight are rechecked. The mask itself is redrawn at the FLIR feed rate so silhouettes and contours track movement smoothly.",
                     new AcceptableValueRange<float>(1f, 60f)));
 
             _targetOutlineUpdateRate = Config.Bind(
@@ -2546,12 +2568,6 @@ namespace SeeThroughAirframe
                 "Target Outlines",
                 true,
                 "Draw known enemy target brackets in the FLIR feed.");
-            _hideBaseMarkerSprites = Config.Bind(
-                "Targets",
-                "Hide Base HUD Marker Sprites",
-                true,
-                "Fade out the base game marker sprites while the mod's target markers or outlines own the view. The base icon layer stays active, so target selection and the target list keep working.");
-
             _enemiesOnly = Config.Bind(
                 "Targets",
                 "Enemies Only",
@@ -7391,6 +7407,20 @@ namespace SeeThroughAirframe
             {
                 _feedRenderCount++;
                 _isolation?.BeginFeedRender();
+
+                // Publish crosshairs and redraw the target mask against the
+                // exact camera matrices the feed is about to render with.
+                // Both are baked into the feed texture, so publishing them in
+                // Update() leaves them one camera update behind when moving.
+                if (_sessionActive)
+                {
+                    if (_targetOutlineAircraft != null)
+                    {
+                        UpdateTargetOutlines(_targetOutlineAircraft);
+                    }
+
+                    RenderTargetMask(context);
+                }
             }
 
             if (_cockpitCamera != null && camera == _cockpitCamera)
@@ -8017,22 +8047,6 @@ namespace SeeThroughAirframe
             bool referenceHudActive =
                 _referenceHudEnabled != null &&
                 _referenceHudEnabled.Value;
-            bool referenceMarkers =
-                _coffinShowTargets == null ||
-                _coffinShowTargets.Value;
-            bool feedMarkers =
-                inCockpit &&
-                !active &&
-                !_targetingPodActive &&
-                _showTargetOutlines != null &&
-                _showTargetOutlines.Value &&
-                _flirBlend > 0.001f;
-            bool hideBaseMarkers =
-                _hideBaseMarkerSprites != null &&
-                _hideBaseMarkerSprites.Value &&
-                ((active && referenceHudActive && referenceMarkers) ||
-                 feedMarkers);
-            _hudMarkerAlpha?.Update(hideBaseMarkers);
             _referenceHudSuppression?.Update(
                 aircraft,
                 active &&
@@ -9191,6 +9205,12 @@ namespace SeeThroughAirframe
             _isolation.Restore();
             RestoreCameraMasks();
             _outlineTracker.Reset();
+            _targetMask?.SetActive(false);
+            Shader.SetGlobalFloat(PilotVisionGlobals.TargetMaskActive, 0f);
+            _targetMaskLosCache.Clear();
+            _targetMaskLastCollectTime = 0f;
+            _targetMaskLastRenderTime = 0f;
+            _targetOutlineAircraft = null;
             _turretGimbal?.Reset();
             RestoreNightVisionAfterFeed();
 
@@ -9222,6 +9242,8 @@ namespace SeeThroughAirframe
 
         private void UpdateFlir(Aircraft aircraft, bool allowInput)
         {
+            _targetOutlineAircraft = aircraft;
+
             if (_mainCamera == null)
             {
                 _mainCamera = FindMainCamera();
@@ -9601,7 +9623,6 @@ namespace SeeThroughAirframe
             _feedQuad.SetLargeHmdFastMode(
                 feedPerformance && _hmdFastFeedActive);
 
-            UpdateTargetOutlines(aircraft);
             if (refreshFeed)
             {
                 UpdateTargetMask(aircraft);
@@ -11089,11 +11110,20 @@ namespace SeeThroughAirframe
             {
                 _targetMask.SetActive(false);
                 Shader.SetGlobalFloat(PilotVisionGlobals.TargetMaskActive, 0f);
+                _targetMaskSilhouetteUnits.Clear();
+                _targetMaskContourUnits.Clear();
                 _targetMaskSilhouetteHold.Clear();
                 _targetMaskContourHold.Clear();
+                _targetMaskLosCache.Clear();
                 _targetMaskHoldRemovals.Clear();
-                _targetMaskActiveHoldUntil = 0f;
                 _targetMaskHeldCount = 0;
+                _targetMaskSilhouetteDrawn = 0;
+                _targetMaskContourDrawn = 0;
+                _targetMaskMapVisibleCount = 0;
+                _targetMaskLosRejectedCount = 0;
+                _targetMaskLosTerrainCount = 0;
+                _targetMaskLosOwnAircraftCount = 0;
+                _targetMaskLosOtherCount = 0;
                 return;
             }
 
@@ -11107,6 +11137,7 @@ namespace SeeThroughAirframe
             }
 
             _nextTargetMaskUpdate = Time.unscaledTime + interval;
+            _targetMaskLastCollectTime = Time.unscaledTime;
             _targetMaskSilhouetteUnits.Clear();
             _targetMaskContourUnits.Clear();
             float range = Mathf.Max(1000f, _irSilhouetteMaxRange.Value);
@@ -11124,9 +11155,15 @@ namespace SeeThroughAirframe
                     false,
                     range,
                     _targetMaskSilhouetteUnits,
-                    out int mapVisible);
+                    out int mapVisible,
+                    out int losTerrain,
+                    out int losOwnAircraft,
+                    out int losOther);
                 _targetMaskMapVisibleCount = mapVisible;
                 _targetMaskLosRejectedCount = rejected;
+                _targetMaskLosTerrainCount = losTerrain;
+                _targetMaskLosOwnAircraftCount = losOwnAircraft;
+                _targetMaskLosOtherCount = losOther;
                 heldUnits += ApplyTargetMaskHold(
                     _targetMaskSilhouetteUnits,
                     _targetMaskSilhouetteHold,
@@ -11157,6 +11194,9 @@ namespace SeeThroughAirframe
                     true,
                     contourRange,
                     _targetMaskContourUnits,
+                    out _,
+                    out _,
+                    out _,
                     out _);
                 int limit = Mathf.Clamp(
                     _targetContourMaxTargets.Value,
@@ -11187,34 +11227,7 @@ namespace SeeThroughAirframe
                 _targetMaskSilhouetteUnits,
                 _targetMaskContourUnits,
                 true);
-            if (_targetMask.IsActive)
-            {
-                _targetMask.Render();
-            }
 
-            bool active = _targetMask.IsActive;
-            if (active)
-            {
-                _targetMaskActiveHoldUntil =
-                    now + TargetMaskActiveGraceSeconds;
-            }
-            else if (now < _targetMaskActiveHoldUntil &&
-                     _targetMask.Texture != null)
-            {
-                // Reuse the last rendered mask instead of blinking the whole
-                // overlay off for one update.
-                active = true;
-            }
-            _targetMaskSilhouetteDrawn = _targetMask.SilhouetteDrawn;
-            _targetMaskContourDrawn = _targetMask.ContourDrawn;
-            Shader.SetGlobalTexture(
-                PilotVisionGlobals.TargetMask,
-                active && _targetMask.Texture != null
-                    ? (Texture)_targetMask.Texture
-                    : Texture2D.blackTexture);
-            Shader.SetGlobalFloat(
-                PilotVisionGlobals.TargetMaskActive,
-                active ? 1f : 0f);
             Shader.SetGlobalFloat(
                 PilotVisionGlobals.TargetMaskFillOpacity,
                 silhouette
@@ -11241,6 +11254,47 @@ namespace SeeThroughAirframe
             Shader.SetGlobalColor(
                 PilotVisionGlobals.TargetContourColor,
                 contourColor);
+        }
+
+        // Called from the feed camera's begin-render callback. The mask is
+        // re-rendered at feed rate using the unit list collected at the slower
+        // Contour Mask Update Rate, so silhouettes follow camera and target
+        // motion every feed frame instead of stepping on the collection rate.
+        private void RenderTargetMask(ScriptableRenderContext context)
+        {
+            if (_targetMask == null)
+            {
+                return;
+            }
+
+            _targetMask.RefreshRenderersIfDue();
+            if (!_targetMask.IsActive)
+            {
+                Shader.SetGlobalFloat(
+                    PilotVisionGlobals.TargetMaskActive,
+                    0f);
+                _targetMaskSilhouetteDrawn = 0;
+                _targetMaskContourDrawn = 0;
+                return;
+            }
+
+            _performance?.Begin(PerfSection.Contours);
+            _targetMask.Render(context);
+            _performance?.End(PerfSection.Contours);
+
+            _targetMaskLastRenderTime = Time.unscaledTime;
+            _targetMaskSilhouetteDrawn = _targetMask.SilhouetteDrawn;
+            _targetMaskContourDrawn = _targetMask.ContourDrawn;
+            bool active = _targetMask.IsActive &&
+                          _targetMask.Texture != null;
+            Shader.SetGlobalTexture(
+                PilotVisionGlobals.TargetMask,
+                active
+                    ? (Texture)_targetMask.Texture
+                    : Texture2D.blackTexture);
+            Shader.SetGlobalFloat(
+                PilotVisionGlobals.TargetMaskActive,
+                active ? 1f : 0f);
         }
 
         private int ApplyTargetMaskHold(
@@ -11340,15 +11394,40 @@ namespace SeeThroughAirframe
             bool includeAircraft,
             float maxRange,
             List<Unit> results,
-            out int mapVisible)
+            out int mapVisible,
+            out int losTerrain,
+            out int losOwnAircraft,
+            out int losOther)
         {
             results.Clear();
             _targetMaskSources.Clear();
             _targetMaskSeen.Clear();
             mapVisible = 0;
+            losTerrain = 0;
+            losOwnAircraft = 0;
+            losOther = 0;
             if (scope == TargetContourScope.Off)
             {
                 return 0;
+            }
+
+            float now = Time.unscaledTime;
+            if (_targetMaskLosCache.Count > 0)
+            {
+                _targetMaskLosRemovals.Clear();
+                foreach (KeyValuePair<int, TargetMaskLosCacheEntry> pair in
+                         _targetMaskLosCache)
+                {
+                    if (pair.Value.Expires <= now)
+                    {
+                        _targetMaskLosRemovals.Add(pair.Key);
+                    }
+                }
+
+                for (int i = 0; i < _targetMaskLosRemovals.Count; i++)
+                {
+                    _targetMaskLosCache.Remove(_targetMaskLosRemovals[i]);
+                }
             }
 
             List<Unit> targets = aircraft != null &&
@@ -11468,11 +11547,48 @@ namespace SeeThroughAirframe
                 }
 
                 mapVisible++;
-                if (_targetMaskRequireLos.Value &&
-                    !HasTargetMaskLineOfSight(camera, unit))
+                if (_targetMaskRequireLos.Value)
                 {
-                    rejectedLos++;
-                    continue;
+                    int id = unit.GetInstanceID();
+                    TargetMaskLosCacheEntry entry;
+                    bool visible;
+                    if (!_targetMaskLosCache.TryGetValue(id, out entry) ||
+                        entry.Expires <= now)
+                    {
+                        TargetMaskLosHitKind hitKind;
+                        visible = HasTargetMaskLineOfSight(
+                            camera,
+                            unit,
+                            aircraft,
+                            out hitKind);
+                        entry.Visible = visible;
+                        entry.Expires = now + TargetMaskLosHoldSeconds;
+                        entry.HitKind = hitKind;
+                        _targetMaskLosCache[id] = entry;
+                    }
+                    else
+                    {
+                        visible = entry.Visible;
+                    }
+
+                    if (!visible)
+                    {
+                        rejectedLos++;
+                        switch (entry.HitKind)
+                        {
+                            case TargetMaskLosHitKind.Terrain:
+                                losTerrain++;
+                                break;
+                            case TargetMaskLosHitKind.OwnAircraft:
+                                losOwnAircraft++;
+                                break;
+                            default:
+                                losOther++;
+                                break;
+                        }
+
+                        continue;
+                    }
                 }
 
                 results.Add(unit);
@@ -11483,48 +11599,91 @@ namespace SeeThroughAirframe
 
         private static bool HasTargetMaskLineOfSight(
             Camera camera,
-            Unit unit)
+            Unit unit,
+            Unit localAircraft,
+            out TargetMaskLosHitKind hitKind)
         {
+            hitKind = TargetMaskLosHitKind.None;
             if (camera == null || unit == null)
             {
                 return false;
             }
 
-            Vector3 end = unit.transform.position;
+            // Ground-unit pivots often sit at or below the terrain. Aim at a
+            // point inside the upper hull instead of the pivot, otherwise the
+            // terrain hit just short of the target is reported as a blocker.
+            float lift = Mathf.Clamp(unit.maxRadius * 0.5f, 0.5f, 2.5f);
+            Vector3 end = unit.transform.position + Vector3.up * lift;
             Vector3 start = camera.transform.position +
                             camera.transform.forward *
-                            (camera.nearClipPlane + 0.25f);
-            float distance = Vector3.Distance(start, end);
-            if (distance <= camera.nearClipPlane + 0.3f)
-            {
-                return true;
-            }
+                            (camera.nearClipPlane + 0.5f);
 
             int mask = ~((1 << OwnAircraftIsolation.PanelLayer) |
                          (1 << OwnAircraftIsolation.CockpitExternalLayer) |
                          (1 << OwnAircraftIsolation.FeedLayer) |
                          (1 << OwnAircraftIsolation.WorldOnlyLayer) |
                          (1 << 5));
-            RaycastHit hit;
-            if (!Physics.Linecast(
-                    start,
-                    end,
-                    out hit,
-                    mask,
-                    QueryTriggerInteraction.Ignore))
+            float tolerance = Mathf.Max(1.5f, unit.maxRadius * 1.5f);
+
+            // The ray starts inside the cockpit. If it hits the local aircraft,
+            // restart just past that hit instead of rejecting every target.
+            for (int attempt = 0; attempt < 4; attempt++)
             {
-                return true;
+                float distance = Vector3.Distance(start, end);
+                if (distance <= camera.nearClipPlane + 0.3f)
+                {
+                    hitKind = TargetMaskLosHitKind.None;
+                    return true;
+                }
+
+                RaycastHit hit;
+                if (!Physics.Linecast(
+                        start,
+                        end,
+                        out hit,
+                        mask,
+                        QueryTriggerInteraction.Ignore))
+                {
+                    hitKind = TargetMaskLosHitKind.None;
+                    return true;
+                }
+
+                Unit hitUnit = hit.collider != null
+                    ? hit.collider.GetComponentInParent<Unit>()
+                    : null;
+                if (hitUnit == unit)
+                {
+                    hitKind = TargetMaskLosHitKind.Target;
+                    return true;
+                }
+
+                if (localAircraft != null && hitUnit == localAircraft)
+                {
+                    hitKind = TargetMaskLosHitKind.OwnAircraft;
+                    Vector3 direction = (end - hit.point).normalized;
+                    start = hit.point + direction * 0.1f;
+                    continue;
+                }
+
+                if (hit.distance >= distance - tolerance)
+                {
+                    hitKind = TargetMaskLosHitKind.Target;
+                    return true;
+                }
+
+                bool terrain = hit.collider != null &&
+                    (hit.collider.gameObject.layer == 4 ||
+                     hit.collider.GetType().Name.IndexOf(
+                         "Terrain",
+                         StringComparison.OrdinalIgnoreCase) >= 0);
+                hitKind = terrain
+                    ? TargetMaskLosHitKind.Terrain
+                    : TargetMaskLosHitKind.Other;
+                return false;
             }
 
-            Unit hitUnit = hit.collider != null
-                ? hit.collider.GetComponentInParent<Unit>()
-                : null;
-            if (hitUnit == unit)
-            {
-                return true;
-            }
-
-            return hit.distance >= distance - 1.5f;
+            hitKind = TargetMaskLosHitKind.OwnAircraft;
+            return false;
         }
 
         private void UpdateSensorEffects(Aircraft aircraft)
@@ -16021,7 +16180,70 @@ namespace SeeThroughAirframe
             AddReportEntry(entries, "Active Candidates", _outlineTracker != null
                 ? _outlineTracker.ActiveCount
                 : 0);
+            AddReportEntry(
+                entries,
+                "Mask Collect Rate",
+                _contourMaskUpdateRate.Value.ToString("0"));
+            AddReportEntry(
+                entries,
+                "Mask Render Rate",
+                _sessionActive ? "feed" : "off");
+            AddReportEntry(
+                entries,
+                "Mask Collect Age Ms",
+                FormatAgeMs(_targetMaskLastCollectTime));
+            AddReportEntry(
+                entries,
+                "Mask Render Age Ms",
+                FormatAgeMs(_targetMaskLastRenderTime));
+            AddReportEntry(
+                entries,
+                "Mask LOS Terrain",
+                _targetMaskLosTerrainCount);
+            AddReportEntry(
+                entries,
+                "Mask LOS Own Aircraft",
+                _targetMaskLosOwnAircraftCount);
+            AddReportEntry(
+                entries,
+                "Mask LOS Other",
+                _targetMaskLosOtherCount);
+            AddReportEntry(
+                entries,
+                "Crosshair Published",
+                _outlineTracker != null
+                    ? _outlineTracker.PublishedCount
+                    : 0);
+            AddReportEntry(
+                entries,
+                "Crosshair Live",
+                _outlineTracker != null
+                    ? _outlineTracker.PublishedLiveCount
+                    : 0);
+            AddReportEntry(
+                entries,
+                "Crosshair Last Known",
+                _outlineTracker != null
+                    ? _outlineTracker.PublishedLastKnownCount
+                    : 0);
+            AddReportEntry(
+                entries,
+                "Crosshair Age Ms",
+                _outlineTracker != null
+                    ? FormatAgeMs(_outlineTracker.LastPublishTime)
+                    : "-");
             return entries.ToArray();
+        }
+
+        private static string FormatAgeMs(float lastTime)
+        {
+            if (lastTime <= 0f)
+            {
+                return "-";
+            }
+
+            return ((Time.unscaledTime - lastTime) * 1000f)
+                .ToString("0.0");
         }
 
         private static void AddReportEntry(
@@ -16614,6 +16836,57 @@ namespace SeeThroughAirframe
 
             StaUi.EndCard();
 
+            StaUi.BeginCard("Target Selection", "Base selector and marker visibility");
+            CombatHUD combatHud = SceneSingleton<CombatHUD>.i;
+            List<HUDUnitMarker> baseMarkers =
+                combatHud != null && CombatHudMarkersField != null
+                    ? CombatHudMarkersField.GetValue(combatHud) as List<HUDUnitMarker>
+                    : null;
+            int markerCount = baseMarkers != null ? baseMarkers.Count : 0;
+            int enabledMarkers = 0;
+            if (baseMarkers != null)
+            {
+                for (int i = 0; i < baseMarkers.Count; i++)
+                {
+                    HUDUnitMarker marker = baseMarkers[i];
+                    if (marker != null &&
+                        marker.image != null &&
+                        marker.image.enabled &&
+                        marker.image.gameObject.activeInHierarchy)
+                    {
+                        enabledMarkers++;
+                    }
+                }
+            }
+
+            StaUi.Row(
+                "Icon layer",
+                combatHud != null &&
+                combatHud.iconLayer != null &&
+                combatHud.iconLayer.gameObject.activeInHierarchy
+                    ? "active"
+                    : "inactive");
+            StaUi.Row("Base markers", markerCount.ToString());
+            StaUi.Row("Visible markers", enabledMarkers.ToString());
+            StaUi.Row(
+                "Designator",
+                combatHud != null &&
+                combatHud.targetDesignator != null &&
+                combatHud.targetDesignator.gameObject.activeInHierarchy
+                    ? "active"
+                    : "inactive");
+            StaUi.Row(
+                "Target arrow",
+                CombatHudObjectActive("targetArrow") ? "active" : "inactive");
+            StaUi.Row(
+                "Target text",
+                CombatHudObjectActive("targetText") ? "active" : "inactive");
+            StaUi.Row(
+                "Target info",
+                CombatHudObjectActive("targetInfo") ? "active" : "inactive");
+            StaUi.Row("Alpha suppression", "removed");
+            StaUi.EndCard();
+
             StaUi.BeginCard("Performance", "Sampling is always on and cheap");
             StaUi.Row("FPS", _performance != null ? _performance.Fps.ToString("0.0") : "-");
             StaUi.Row("Frame ms", _performance != null ? _performance.AverageMs.ToString("0.00") : "-");
@@ -16627,6 +16900,19 @@ namespace SeeThroughAirframe
             StaUi.Row("Held outlines", _outlineTracker != null ? _outlineTracker.HeldCount.ToString() : "0");
             StaUi.Row("Held contacts", _hudContacts != null ? _hudContacts.StaleCount.ToString() : "0");
             StaUi.Row("Crosshair ms", _hmdCrosshairUpdateIntervalMs.Value.ToString("0"));
+            StaUi.Row("Crosshairs", _outlineTracker != null
+                ? _outlineTracker.PublishedCount +
+                  " (" + _outlineTracker.PublishedLiveCount +
+                  " live / " + _outlineTracker.PublishedLastKnownCount +
+                  " last)"
+                : "0");
+            StaUi.Row("Crosshair age", _outlineTracker != null
+                ? FormatAgeMs(_outlineTracker.LastPublishTime) + " ms"
+                : "-");
+            StaUi.Row("Mask collect", _contourMaskUpdateRate.Value.ToString("0") + " Hz");
+            StaUi.Row("Mask render", _sessionActive ? "feed" : "off");
+            StaUi.Row("Mask collect age", FormatAgeMs(_targetMaskLastCollectTime) + " ms");
+            StaUi.Row("Mask render age", FormatAgeMs(_targetMaskLastRenderTime) + " ms");
             StaUi.Row("IR fill", _targetMask != null && _targetMask.IsActive
                 ? "active"
                 : "inactive");
@@ -16637,6 +16923,9 @@ namespace SeeThroughAirframe
             StaUi.Row("IR drawn", _targetMaskSilhouetteDrawn.ToString());
             StaUi.Row("IR map visible", _targetMaskMapVisibleCount.ToString());
             StaUi.Row("IR LOS rejected", _targetMaskLosRejectedCount.ToString());
+            StaUi.Row("IR LOS terrain", _targetMaskLosTerrainCount.ToString());
+            StaUi.Row("IR LOS own", _targetMaskLosOwnAircraftCount.ToString());
+            StaUi.Row("IR LOS other", _targetMaskLosOtherCount.ToString());
             StaUi.Row("IR held units", _targetMaskHeldCount.ToString());
             StaUi.Row("IR active LOD", _irSilhouetteActiveLod.Value ? "on" : "off");
             StaUi.Row("Contour units", _targetMaskContourUnits.Count.ToString());
@@ -17310,6 +17599,37 @@ namespace SeeThroughAirframe
             StaUi.BeginCard("HMD");
             DrawReportEntries(BuildHmdReportEntries());
             StaUi.EndCard();
+        }
+
+        private static bool CombatHudObjectActive(string fieldName)
+        {
+            try
+            {
+                CombatHUD hud = SceneSingleton<CombatHUD>.i;
+                if (hud == null)
+                {
+                    return false;
+                }
+
+                FieldInfo field = typeof(CombatHUD).GetField(
+                    fieldName,
+                    BindingFlags.Instance |
+                    BindingFlags.Public |
+                    BindingFlags.NonPublic);
+                object value = field != null ? field.GetValue(hud) : null;
+                GameObject gameObject = value as GameObject;
+                if (gameObject == null && value is Component component)
+                {
+                    gameObject = component.gameObject;
+                }
+
+                return gameObject != null &&
+                       gameObject.activeInHierarchy;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private void DrawTesterPerformanceTab()
@@ -19242,8 +19562,6 @@ namespace SeeThroughAirframe
                 _startupSfx = null;
             }
 
-            _hudMarkerAlpha?.Restore();
-            _hudMarkerAlpha = null;
             _hudContacts = null;
             _coffinHitmarkers = null;
             _coffinNotches = null;

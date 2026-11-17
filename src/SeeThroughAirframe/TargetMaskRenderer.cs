@@ -116,6 +116,8 @@ namespace SeeThroughAirframe
                 _silhouetteRenderers.Clear();
                 _contourRenderers.Clear();
                 _signature = string.Empty;
+                SilhouetteDrawn = 0;
+                ContourDrawn = 0;
                 return;
             }
 
@@ -133,12 +135,40 @@ namespace SeeThroughAirframe
                       _contourRenderers.Count > 0;
         }
 
+        // Called once per feed frame. Unit membership changes on the slower
+        // collection rate, but LOD/culling changes need a periodic rebuild so
+        // the mask does not keep stale renderers while units are moving.
+        public void RefreshRenderersIfDue()
+        {
+            if (Time.unscaledTime < _nextRendererRefresh)
+            {
+                return;
+            }
+
+            _nextRendererRefresh =
+                Time.unscaledTime + RendererRefreshInterval;
+            RebuildRenderers();
+            _active = _silhouetteRenderers.Count > 0 ||
+                      _contourRenderers.Count > 0;
+        }
+
         public void SetActive(bool active)
         {
             _active = active;
+            if (!active)
+            {
+                SilhouetteDrawn = 0;
+                ContourDrawn = 0;
+                _silhouetteUnits.Clear();
+                _contourUnits.Clear();
+                _silhouetteRenderers.Clear();
+                _contourRenderers.Clear();
+                _rendererSet.Clear();
+                _signature = string.Empty;
+            }
         }
 
-        public void Render()
+        public void Render(ScriptableRenderContext context)
         {
             if (!_active ||
                 _camera == null ||
@@ -180,9 +210,7 @@ namespace SeeThroughAirframe
             SilhouetteDrawn = silhouetteDrawn;
             ContourDrawn = contourDrawn;
 
-            RenderTexture previous = RenderTexture.active;
-            Graphics.ExecuteCommandBuffer(_commandBuffer);
-            RenderTexture.active = previous;
+            context.ExecuteCommandBuffer(_commandBuffer);
             _active = SilhouetteDrawn > 0 || ContourDrawn > 0;
 
             if ((SilhouetteDrawn > 0 || ContourDrawn > 0) && !_drawLogged)
