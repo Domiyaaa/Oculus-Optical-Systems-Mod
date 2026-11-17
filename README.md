@@ -1,5 +1,36 @@
-# Oculus-Optical-System-Mod
+# Oculus Optical Systems
+
 <img width="250" height="250" alt="Oculus(1)" src="https://github.com/user-attachments/assets/2c6a1a95-809a-4856-8086-41f7182efce3" />
 
-Visual mod for the video game Nuclear option
+description goes here
 
+> [!CAUTION]
+> Disclaimer: Not a single mortal soul who has roamed this earth has created the code. It was all AI generated via a local model (i.e on local hardware) running Qwen 2.5 Coder, or using Deepseek v4.1 Flash 1017. You have been warned.
+
+
+## Head Mounted Display Overlay
+### FLIR
+### CCTV
+### LIGHT AMP
+### TGP
+Targeting Pod Mode (TGP) is a head-fixed display in a configurable corner. The camera tracks the selected target. If none are available, itll enter search mode and aquire a target by itself within a 10km range. Shows enemy flight & navigation data. Selected target is contoured by the FLIR mode.
+
+## AR CANOPY
+
+## CUSTOMIZATION
+
+## FAQ
+
+## CREDITS 
+| Username | watdeydo |
+|---------|-----------|
+| Sigorski | AI Slave |
+| Gretchel | AI Slave 2 |
+| FuriousFujin | Lead Dev |
+| Komi | Dev |
+| Faith | Q/A testing | 
+| Florence | Q/A testing (Vulkan) |
+| Jackaroo | Q/A testing |
+| Spurt | Q/A testing |
+| Tauxi | Q/A testing
+| paintedblacknails | was there :fire: |
