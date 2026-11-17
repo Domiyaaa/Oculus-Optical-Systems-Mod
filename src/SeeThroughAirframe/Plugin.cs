@@ -19,12 +19,12 @@ namespace SeeThroughAirframe
         public const string Guid = "com.yaeger.seethroughairframe";
         public const string Name = "See-Through Airframe";
 #if STA_VULKAN
-        public const string Version = "4.9.11";
-        public const string BuildLabel = "4.9.11 Vulkan";
+        public const string Version = "6.7.0";
+        public const string BuildLabel = "6.7.0-beta.1 Vulkan";
         public const bool IsVulkanBuild = true;
 #else
-        public const string Version = "4.9.11";
-        public const string BuildLabel = "4.9.11";
+        public const string Version = "6.7.0";
+        public const string BuildLabel = "6.7.0-beta.1";
         public const bool IsVulkanBuild = false;
 #endif
 
@@ -60,6 +60,13 @@ namespace SeeThroughAirframe
                 "<Description>k__BackingField",
                 BindingFlags.Instance | BindingFlags.NonPublic);
 
+        private static readonly FieldInfo CombatHudMarkersField =
+            typeof(CombatHUD).GetField(
+                "markers",
+                BindingFlags.Instance |
+                BindingFlags.Public |
+                BindingFlags.NonPublic);
+
         private static Type _configurationManagerType;
         private static PropertyInfo _configurationManagerWindowProperty;
         private static bool _configurationManagerLookupDone;
@@ -89,6 +96,8 @@ namespace SeeThroughAirframe
         private ConfigEntry<KeyboardShortcut> _toggleKey;
         private ConfigEntry<KeyboardShortcut> _resetColorsKey;
         private ConfigEntry<KeyboardShortcut> _settingsKey;
+        private ConfigEntry<MenuMode> _menuMode;
+        private ConfigEntry<bool> _menuModeMigrated;
         private ConfigEntry<bool> _f1QuickActionsEntry;
         private ConfigEntry<string> _presetDaySnapshot;
         private ConfigEntry<string> _presetNightSnapshot;
@@ -119,7 +128,19 @@ namespace SeeThroughAirframe
         private ConfigEntry<float> _startupFlickerIntensity;
         private ConfigEntry<float> _startupFlickerRate;
         private ConfigEntry<StartupReplayMode> _startupReplayMode;
+        private ConfigEntry<bool> _startupReplayMigrated;
         private ConfigEntry<StartupState> _startupState;
+        private ConfigEntry<bool> _startupSplashEnabled;
+        private ConfigEntry<float> _startupSplashScale;
+        private ConfigEntry<float> _startupSplashFade;
+        private ConfigEntry<float> _startupSplashOpacity;
+        private ConfigEntry<bool> _startupSfxEnabled;
+        private ConfigEntry<string> _startupSfxPath;
+        private ConfigEntry<float> _startupSfxTrim;
+        private ConfigEntry<StartupSfxFadeMode> _startupSfxFadeMode;
+        private StartupSfxPlayer _startupSfx;
+        private StartupSfxFadeMode _activeStartupSfxFadeMode =
+            StartupSfxFadeMode.FadeWithAnimation;
         private ConfigEntry<bool> _showNotification;
         private ConfigEntry<bool> _logRendererReport;
 
@@ -129,9 +150,13 @@ namespace SeeThroughAirframe
         private ConfigEntry<float> _flirIntensity;
         private ConfigEntry<bool> _irSilhouetteEnabled;
         private ConfigEntry<float> _irSilhouetteOpacity;
-        private ConfigEntry<float> _irSilhouetteFeather;
-        private ConfigEntry<float> _irSilhouetteGlow;
         private ConfigEntry<float> _irSilhouetteMaxRange;
+        private ConfigEntry<bool> _irSilhouetteBuildings;
+        private ConfigEntry<TargetContourScope> _irSilhouetteScope;
+        private ConfigEntry<bool> _irSilhouetteActiveLod;
+        private ConfigEntry<bool> _targetMaskRequireLos;
+        private ConfigEntry<bool> _irMaskPreview;
+        private ConfigEntry<bool> _irMaskFlipY;
         private ConfigEntry<float> _flirGain;
         private ConfigEntry<float> _flirContrast;
         private ConfigEntry<float> _flirBrightness;
@@ -377,6 +402,7 @@ namespace SeeThroughAirframe
         private ConfigEntry<OdsSide> _odsSide;
         private ConfigEntry<OdsVerticalPlacement> _odsVerticalPlacement;
         private ConfigEntry<float> _odsScale;
+        private ConfigEntry<bool> _odsCompact;
         private ConfigEntry<float> _odsWidthFraction;
         private ConfigEntry<float> _odsHeightFraction;
         private ConfigEntry<float> _odsOverlap;
@@ -412,6 +438,7 @@ namespace SeeThroughAirframe
         private ConfigEntry<float> _uiFontScale;
 
         private ConfigEntry<bool> _showTargetOutlines;
+        private ConfigEntry<bool> _hideBaseMarkerSprites;
         private ConfigEntry<bool> _enemiesOnly;
         private ConfigEntry<bool> _showLastKnownTargets;
         private ConfigEntry<TargetMarkingMode> _targetMarkingMode;
@@ -439,7 +466,6 @@ namespace SeeThroughAirframe
         private ConfigEntry<float> _targetMaxScreenSize;
         private ConfigEntry<TargetOutlineStyle> _targetStyle;
         private ConfigEntry<TargetContourScope> _targetContourScope;
-        private ConfigEntry<TargetContourScope> _targetContourCctvScope;
         private ConfigEntry<bool> _targetContourOverlay;
         private ConfigEntry<Color> _targetContourColor;
         private ConfigEntry<float> _targetContourThickness;
@@ -517,6 +543,17 @@ namespace SeeThroughAirframe
 
         private ConfigEntry<bool> _arCanopyEnabled;
         private ConfigEntry<bool> _arCanopyHudOverlay;
+        private ConfigEntry<bool> _referenceHudEnabled;
+        private ConfigEntry<ReferenceHudStyle> _referenceHudStyle;
+        private ConfigEntry<ReferenceHudFontMode> _referenceHudFont;
+        private ConfigEntry<ReferenceHudDensity> _referenceHudDensity;
+        private ConfigEntry<float> _referenceHudScale;
+        private ConfigEntry<float> _referenceHudOpacity;
+        private ConfigEntry<Color> _referenceHudColor;
+        private ConfigEntry<float> _referenceHudOffsetX;
+        private ConfigEntry<float> _referenceHudOffsetY;
+        private ConfigEntry<float> _referenceHudPixelScale;
+        private ConfigEntry<string> _referenceHudStyleOverrides;
         private ConfigEntry<CoffinApertureDistanceMode> _arCanopyFeedDistanceMode;
         private ConfigEntry<float> _arCanopyFeedDistance;
         private ConfigEntry<float> _arCanopyFeedOverscan;
@@ -535,7 +572,6 @@ namespace SeeThroughAirframe
         private ConfigEntry<bool> _coffinNotchIndicator;
         private ConfigEntry<bool> _coffinOdsNotch;
         private ConfigEntry<bool> _coffinShowTargets;
-        private ConfigEntry<bool> _coffinIncludeUndetected;
         private ConfigEntry<bool> _coffinIncludeFriendly;
         private ConfigEntry<float> _coffinMarkerMaxRange;
         private ConfigEntry<int> _coffinMaxTargets;
@@ -559,7 +595,10 @@ namespace SeeThroughAirframe
         private ConfigEntry<OdsVerticalPlacement> _coffinOdsVerticalPlacement;
         private ConfigEntry<float> _coffinOdsOpacity;
         private CoffinHudRenderer _coffinHud;
-        private CoffinTargetTracker _coffinTargets;
+        private ReferenceHudRenderer _referenceHud;
+        private ReferenceHudSuppression _referenceHudSuppression;
+        private HudMarkerAlphaSuppression _hudMarkerAlpha;
+        private HudTargetContactSource _hudContacts;
         private CoffinHitmarkerTracker _coffinHitmarkers;
         private CoffinNotchTracker _coffinNotches;
         private Aircraft _coffinApertureAircraft;
@@ -583,10 +622,38 @@ namespace SeeThroughAirframe
         private Shader _feedShader;
         private Shader _targetMaskShader;
         private Shader _canopyDeadPixelShader;
-        private TargetContourRenderer _targetContour;
-        private IrSilhouetteMaskRenderer _irSilhouetteMask;
-        private readonly List<Unit> _irSilhouetteUnits = new List<Unit>();
-        private float _nextIrSilhouetteUpdate;
+
+        private TargetMaskRenderer _targetMask;
+        private readonly List<Unit> _targetMaskSilhouetteUnits =
+            new List<Unit>();
+        private readonly List<Unit> _targetMaskContourUnits =
+            new List<Unit>();
+        private readonly List<Unit> _targetMaskSources = new List<Unit>();
+        private readonly HashSet<int> _targetMaskSeen = new HashSet<int>();
+        private const float TargetMaskHoldSeconds = 0.25f;
+        private const float TargetMaskActiveGraceSeconds = 0.1f;
+
+        private sealed class TargetMaskHoldEntry
+        {
+            public Unit Unit;
+            public float Expires;
+        }
+
+        private readonly Dictionary<int, TargetMaskHoldEntry>
+            _targetMaskSilhouetteHold =
+                new Dictionary<int, TargetMaskHoldEntry>();
+        private readonly Dictionary<int, TargetMaskHoldEntry>
+            _targetMaskContourHold =
+                new Dictionary<int, TargetMaskHoldEntry>();
+        private readonly List<int> _targetMaskHoldRemovals = new List<int>();
+        private float _targetMaskActiveHoldUntil;
+        private int _targetMaskHeldCount;
+        private float _nextTargetMaskUpdate;
+        private int _targetMaskSilhouetteDrawn;
+        private int _targetMaskContourDrawn;
+        private int _targetMaskMapVisibleCount;
+        private int _targetMaskLosRejectedCount;
+
         private FlirFeedQuad _feedQuad;
         private FlirCameraRig _flirRig;
         private OwnAircraftIsolation _isolation;
@@ -603,6 +670,12 @@ namespace SeeThroughAirframe
         private TooltipSettings _tooltips;
         private Texture2D _gimbalFontAtlas;
         private Texture2D _pixelFontAtlas;
+        private Texture2D _startupSplashTexture;
+        private bool _startupSplashLoadAttempted;
+        private bool _startupSplashWasPlaying;
+        private float _startupSplashAlpha;
+        private float _startupSplashFadeRemaining;
+        private float _startupSplashFadeDuration = 0.18f;
         private Texture2D _limitsWarningTexture;
         private Texture2D _limitsWarningLeftTexture;
         private Texture2D _limitsWarningRightTexture;
@@ -674,6 +747,9 @@ namespace SeeThroughAirframe
         private float _startupOpacity = 1f;
         private bool _startupEffectActive;
         private bool _startupPlayed;
+        private bool _startupRequested;
+        private bool _manualStartupReplayQueued;
+        private string _startupTrigger = string.Empty;
         private bool _previousWantFlir;
         private StartupEffect _activeStartupEffect = StartupEffect.PixelFade;
         private float _activeStartupDuration = 1f;
@@ -889,6 +965,7 @@ namespace SeeThroughAirframe
             }
 
             BindConfiguration();
+            MigrateStartupReplayMode();
             ForceFullOverlayMode();
 
             MigrateLightAmpFullColor();
@@ -975,7 +1052,13 @@ namespace SeeThroughAirframe
             _ods = new OnboardDefenseRenderer(Logger.LogInfo);
             _podGameHud = new PodGameHudSuppression(Logger.LogInfo);
             _coffinHud = new CoffinHudRenderer(Logger.LogInfo);
-            _coffinTargets = new CoffinTargetTracker();
+            _referenceHud = new ReferenceHudRenderer();
+            _referenceHudSuppression =
+                new ReferenceHudSuppression(Logger.LogInfo);
+            _hudMarkerAlpha = new HudMarkerAlphaSuppression();
+            _hudContacts = new HudTargetContactSource();
+            _startupSfx = new StartupSfxPlayer(Logger.LogInfo);
+            _startupSfx.Initialize(this);
             _coffinHitmarkers = new CoffinHitmarkerTracker();
             _coffinNotches = new CoffinNotchTracker();
             _flirRig = new FlirCameraRig();
@@ -990,20 +1073,16 @@ namespace SeeThroughAirframe
             _turretGimbal = new TurretGimbalTracker();
             _sensorEffects = new SensorEffectController();
             _canopyDeadPixels = new CanopyDeadPixelRenderer();
-            _targetContour = new TargetContourRenderer
+            _targetMask = new TargetMaskRenderer
             {
-                Log = Logger.LogInfo,
-                Warning = Logger.LogWarning
+                Log = Logger.LogInfo
             };
-            _targetContour.Ensure(_targetMaskShader);
-            _irSilhouetteMask = new IrSilhouetteMaskRenderer();
-            _irSilhouetteMask.Ensure(_targetMaskShader);
+            _targetMask.Ensure(_targetMaskShader);
             _crosshairEditor = new CrosshairEditor(
                 Config,
                 Logger.LogInfo,
                 _targetStyle,
                 _targetContourScope,
-                _targetContourCctvScope,
                 _targetContourOverlay,
                 _targetContourColor,
                 _targetContourThickness,
@@ -1020,6 +1099,7 @@ namespace SeeThroughAirframe
                 );
             _crosshairEditor.TdPreviewRenderer = _podHud;
             _crosshairEditor.TdSettingsProvider = BuildPodHudSettings;
+            _crosshairEditor.MenuModeEntry = _menuMode;
             _colorGuard = new ColorConfigGuard(
                 Config,
                 _flirColor,
@@ -1055,6 +1135,29 @@ namespace SeeThroughAirframe
                 CaptureNightPreset,
                 ResetFlirPresetDefaults,
                 ReapplyVulkanPerformanceProfile);
+            _settingsWindow.MenuModeEntry = _menuMode;
+            _settingsWindow.StartupSfxPathEntry = _startupSfxPath;
+            _settingsWindow.TestStartupSfx = () =>
+            {
+                _startupSfx?.Test(
+                    _startupSfxPath != null
+                        ? _startupSfxPath.Value
+                        : string.Empty,
+                    _startupSfxTrim != null
+                        ? _startupSfxTrim.Value
+                        : 1f,
+                    _startupSfxFadeMode != null
+                        ? _startupSfxFadeMode.Value
+                        : StartupSfxFadeMode.FadeWithAnimation);
+            };
+            _settingsWindow.RefreshStartupSfxFiles = () =>
+                _startupSfx?.ScanFiles();
+            _settingsWindow.StartupSfxFiles = () =>
+                _startupSfx != null
+                    ? _startupSfx.Files
+                    : (IList<string>)new List<string>();
+            _settingsWindow.StartupSfxStatus = () =>
+                _startupSfx != null ? _startupSfx.Status : "unavailable";
 
             LoadGimbalFontAtlas();
             _pixelFontAtlas = CreatePixelFontAtlas();
@@ -1132,6 +1235,30 @@ namespace SeeThroughAirframe
                 "Settings Key",
                 new KeyboardShortcut(KeyCode.F10),
                 "Open or close the compact See-Through Airframe settings window. F1 opens the quick-action menu.");
+
+            _menuMode = Config.Bind(
+                "General",
+                "Settings Mode",
+                MenuMode.Simple,
+                "Simple shows a curated, user-friendly menu. Advanced shows every detailed setting.");
+
+            _menuModeMigrated = Config.Bind(
+                "Advanced",
+                "Settings Mode 6.3.2 Migrated",
+                false,
+                new ConfigDescription(
+                    "Internal migration: forces the HMD-first Simple menu once on first 6.3.2 launch.",
+                    null,
+                    new ConfigurationManagerAttributes
+                    {
+                        Browsable = false
+                    }));
+            if (!_menuModeMigrated.Value)
+            {
+                _menuModeMigrated.Value = true;
+                _menuMode.Value = MenuMode.Simple;
+                Config.Save();
+            }
 
             _f1QuickActionsEntry = Config.Bind(
                 "General",
@@ -1361,14 +1488,78 @@ namespace SeeThroughAirframe
             _startupReplayMode = Config.Bind(
                 "Startup",
                 "Replay Mode",
-                StartupReplayMode.EveryEntry,
-                "EveryEntry plays the startup effect each time FLIR is enabled. FirstEntryOnly plays it once per aircraft.");
+                StartupReplayMode.FirstEntryOnly,
+                "FirstEntryOnly plays the startup effect once per aircraft. EveryEntry replays it on each explicit FLIR entry, but never on camera-view changes.");
+            _startupReplayMigrated = Config.Bind(
+                "Advanced",
+                "Startup Replay 6.5 Migrated",
+                false,
+                new ConfigDescription(
+                    "Internal migration: converts the old EveryEntry startup default to FirstEntryOnly once.",
+                    null,
+                    new ConfigurationManagerAttributes
+                    {
+                        Browsable = false
+                    }));
 
             _startupState = Config.Bind(
                 "Startup",
                 "Startup State",
                 StartupState.RestoreLast,
                 "RestoreLast keeps the saved mode. AlwaysOff and AlwaysFlir force the mode when the plugin loads.");
+
+            _startupSplashEnabled = Config.Bind(
+                "Startup",
+                "Show Startup Splash",
+                true,
+                "Show Oculus.png over the HMD while the FLIR startup animation plays.");
+
+            _startupSplashScale = Config.Bind(
+                "Startup",
+                "Startup Splash Scale",
+                0.55f,
+                new ConfigDescription(
+                    "Startup splash size as a fraction of the HMD window's smaller dimension.",
+                    new AcceptableValueRange<float>(0.2f, 0.95f)));
+
+            _startupSplashFade = Config.Bind(
+                "Startup",
+                "Startup Splash Fade",
+                0.18f,
+                new ConfigDescription(
+                    "Seconds for the splash to fade out after the startup animation ends.",
+                    new AcceptableValueRange<float>(0.05f, 1f)));
+
+            _startupSplashOpacity = Config.Bind(
+                "Startup",
+                "Startup Splash Opacity",
+                0.8f,
+                new ConfigDescription(
+                    "Peak opacity of the startup splash. Lower values make the logo less dominant.",
+                    new AcceptableValueRange<float>(0.1f, 1f)));
+
+            _startupSfxEnabled = Config.Bind(
+                "Startup",
+                "Startup SFX Enabled",
+                false,
+                "Play a custom sound with the startup presentation. Off by default; place OGG, WAV, or MP3 files in BepInEx/plugins/SeeThroughAirframe/startupSFX.");
+            _startupSfxPath = Config.Bind(
+                "Startup",
+                "Startup SFX Path",
+                string.Empty,
+                "Filename under BepInEx/plugins/SeeThroughAirframe/startupSFX. Absolute paths are rejected. Leave empty to prefer startup.* then the first supported file.");
+            _startupSfxTrim = Config.Bind(
+                "Startup",
+                "Startup SFX Trim",
+                1f,
+                new ConfigDescription(
+                    "Relative volume trim; multiplied by the game's Interface mixer volume.",
+                    new AcceptableValueRange<float>(0f, 1f)));
+            _startupSfxFadeMode = Config.Bind(
+                "Startup",
+                "Startup SFX Fade Mode",
+                StartupSfxFadeMode.FadeWithAnimation,
+                "FadeWithAnimation fades the sound out with the startup reveal. LetClipFinish lets the clip play to the end.");
 
             _showNotification = Config.Bind(
                 "General",
@@ -1470,7 +1661,7 @@ namespace SeeThroughAirframe
                 "IR Silhouette Enabled",
                 true,
                 new ConfigDescription(
-                    "Draw polarity-colored IR silhouettes on aircraft, ground vehicles, and ships."));
+                    "Draw polarity-colored IR silhouettes on ground vehicles and ships. Aircraft are excluded."));
 
             _irSilhouetteOpacity = Config.Bind(
                 "FLIR",
@@ -1480,22 +1671,6 @@ namespace SeeThroughAirframe
                     "Fill strength of the IR silhouette.",
                     new AcceptableValueRange<float>(0f, 1f)));
 
-            _irSilhouetteFeather = Config.Bind(
-                "FLIR",
-                "IR Silhouette Feather",
-                1.5f,
-                new ConfigDescription(
-                    "Silhouette edge softening in pixels.",
-                    new AcceptableValueRange<float>(0f, 8f)));
-
-            _irSilhouetteGlow = Config.Bind(
-                "FLIR",
-                "IR Silhouette Edge Glow",
-                0.85f,
-                new ConfigDescription(
-                    "Strength of the polarity-inverted silhouette rim.",
-                    new AcceptableValueRange<float>(0f, 1f)));
-
             _irSilhouetteMaxRange = Config.Bind(
                 "FLIR",
                 "IR Silhouette Max Range",
@@ -1503,6 +1678,42 @@ namespace SeeThroughAirframe
                 new ConfigDescription(
                     "Maximum silhouette range in meters.",
                     new AcceptableValueRange<float>(500f, 50000f)));
+
+            _irSilhouetteBuildings = Config.Bind(
+                "FLIR",
+                "IR Silhouette Buildings",
+                false,
+                "Include buildings in the IR silhouette fill. Off by default.");
+
+            _irSilhouetteScope = Config.Bind(
+                "FLIR",
+                "IR Silhouette Scope",
+                TargetContourScope.AllKnown,
+                "Which ground vehicles and ships receive the IR silhouette fill: SelectedTarget, TargetList, or AllKnown. Aircraft are excluded.");
+
+            _irSilhouetteActiveLod = Config.Bind(
+                "FLIR",
+                "IR Silhouette Active LOD Only",
+                true,
+                "Draw only the currently active LOD renderers when a target is visible. Culled targets fall back to all renderers.");
+
+            _targetMaskRequireLos = Config.Bind(
+                "FLIR",
+                "Target Mask Require Line Of Sight",
+                true,
+                "Hide silhouette and contour fills when terrain or objects block the target.");
+
+            _irMaskPreview = Config.Bind(
+                "FLIR",
+                "IR Mask Preview",
+                false,
+                "Debug view: draw the raw IR silhouette mask over the feed.");
+
+            _irMaskFlipY = Config.Bind(
+                "FLIR",
+                "IR Mask Flip Y",
+                false,
+                "Flip the IR silhouette mask vertically if it appears mirrored.");
 
             _flirGain = Config.Bind(
                 "FLIR",
@@ -1659,10 +1870,10 @@ namespace SeeThroughAirframe
             _contourMaskUpdateRate = Config.Bind(
                 "FLIR",
                 "Contour Mask Update Rate",
-                10f,
+                30f,
                 new ConfigDescription(
-                    "Maximum contour mask collection and render rate.",
-                    new AcceptableValueRange<float>(1f, 30f)));
+                    "Target mask collection and render rate.",
+                    new AcceptableValueRange<float>(1f, 60f)));
 
             _targetOutlineUpdateRate = Config.Bind(
                 "FLIR",
@@ -2335,6 +2546,11 @@ namespace SeeThroughAirframe
                 "Target Outlines",
                 true,
                 "Draw known enemy target brackets in the FLIR feed.");
+            _hideBaseMarkerSprites = Config.Bind(
+                "Targets",
+                "Hide Base HUD Marker Sprites",
+                true,
+                "Fade out the base game marker sprites while the mod's target markers or outlines own the view. The base icon layer stays active, so target selection and the target list keep working.");
 
             _enemiesOnly = Config.Bind(
                 "Targets",
@@ -2524,12 +2740,6 @@ namespace SeeThroughAirframe
                 TargetContourScope.SelectedTarget,
                 "Off, Selected, TargetList, or AllKnown. Selected Target is the factory default for FLIR.");
 
-            _targetContourCctvScope = Config.Bind(
-                "Targets",
-                "CCTV / Light Amp Contour Scope",
-                TargetContourScope.AllKnown,
-                "Contour scope used in CCTV and Light Amp. Defaults to AllKnown so every known target is outlined.");
-
             _targetContourOverlay = Config.Bind(
                 "Targets",
                 "Selected Target Contour",
@@ -2547,8 +2757,8 @@ namespace SeeThroughAirframe
                 "Target Contour Thickness",
                 2f,
                 new ConfigDescription(
-                    "Contour edge thickness in screen pixels.",
-                    new AcceptableValueRange<float>(0.5f, 8f)));
+                    "Target mask outline thickness in feed pixels.",
+                    new AcceptableValueRange<float>(1f, 4f)));
 
             _targetContourOpacity = Config.Bind(
                 "Targets",
@@ -2591,8 +2801,8 @@ namespace SeeThroughAirframe
                 "Target Contour Resolution Scale",
                 1f,
                 new ConfigDescription(
-                    "Contour mask resolution relative to the FLIR feed. Lower values reduce contour GPU cost.",
-                    new AcceptableValueRange<float>(0.25f, 1f)));
+                    "Target mask resolution relative to the FLIR feed. Keep at 1.0 for mesh-crisp silhouette edges.",
+                    new AcceptableValueRange<float>(0.5f, 1f)));
 
             _digitalZoomBlur = Config.Bind(
                 "Zoom",
@@ -3864,6 +4074,12 @@ namespace SeeThroughAirframe
                     "Text follows the panel size.",
                     new AcceptableValueRange<float>(0.5f, 1.5f)));
 
+            _odsCompact = Config.Bind(
+                "Onboard Defense",
+                "ODS Compact",
+                true,
+                "Use a smaller, tighter ODS panel. Turn off for the original full-size ring.");
+
             _odsWidthFraction = Config.Bind(
                 "Onboard Defense",
                 "ODS Width Fraction",
@@ -4107,7 +4323,6 @@ namespace SeeThroughAirframe
                 _targetSizeScale,
                 _targetStyle,
                 _targetContourScope,
-                _targetContourCctvScope,
                 _targetContourColor,
                 _targetContourThickness,
                 _targetContourOpacity,
@@ -4156,6 +4371,90 @@ namespace SeeThroughAirframe
                 "Draw the optional AR Canopy HUD on top of the normal game HUD. The " +
                 "normal game HUD is never hidden, replaced, or recolored. Requires " +
                 "Enable AR Canopy.");
+
+            _referenceHudEnabled = Config.Bind(
+                "AR Canopy",
+                "Reference HUD Enabled",
+                false,
+                "Draw the configurable reference HUD on the canopy. While it is active " +
+                "the base game flight HUD, combat markers, and weapon panels are hidden. " +
+                "Warnings, chat, and the kill feed stay visible. Off means the base game " +
+                "HUD is the only HUD.");
+
+            _referenceHudStyle = Config.Bind(
+                "AR Canopy",
+                "Reference HUD Style",
+                ReferenceHudStyle.Auto,
+                "Auto selects Tomcat/Viper/Hornet/Herc/Thunder from the loaded aircraft. " +
+                "Tomcat, Viper, Hornet, Herc, Thunder, or Generic override it globally.");
+
+            _referenceHudFont = Config.Bind(
+                "AR Canopy",
+                "Reference HUD Font",
+                ReferenceHudFontMode.Auto,
+                "Auto uses Smooth for most aircraft and Pixelated for the Hornet. " +
+                "Smooth or Pixelated forces the font globally.");
+
+            _referenceHudDensity = Config.Bind(
+                "AR Canopy",
+                "Reference HUD Density",
+                ReferenceHudDensity.Information,
+                "Information shows the full data blocks. Declutter keeps heading, speed, " +
+                "altitude, pitch ladder, FPM, bank, and mode only.");
+
+            _referenceHudScale = Config.Bind(
+                "AR Canopy",
+                "Reference HUD Scale",
+                1f,
+                new ConfigDescription(
+                    "Scale of the reference HUD.",
+                    new AcceptableValueRange<float>(0.5f, 2f)));
+
+            _referenceHudOpacity = Config.Bind(
+                "AR Canopy",
+                "Reference HUD Opacity",
+                1f,
+                new ConfigDescription(
+                    "Opacity of the reference HUD.",
+                    new AcceptableValueRange<float>(0.05f, 1f)));
+
+            _referenceHudColor = Config.Bind(
+                "AR Canopy",
+                "Reference HUD Color",
+                new Color(0.22f, 1f, 0.35f, 1f),
+                "Primary reference HUD color.");
+
+            _referenceHudOffsetX = Config.Bind(
+                "AR Canopy",
+                "Reference HUD Offset X",
+                0f,
+                new ConfigDescription(
+                    "Horizontal reference HUD offset in pixels.",
+                    new AcceptableValueRange<float>(-600f, 600f)));
+
+            _referenceHudOffsetY = Config.Bind(
+                "AR Canopy",
+                "Reference HUD Offset Y",
+                0f,
+                new ConfigDescription(
+                    "Vertical reference HUD offset in pixels.",
+                    new AcceptableValueRange<float>(-400f, 400f)));
+
+            _referenceHudPixelScale = Config.Bind(
+                "AR Canopy",
+                "Reference HUD Pixel Scale",
+                1f,
+                new ConfigDescription(
+                    "Glyph size multiplier for the pixelated font.",
+                    new AcceptableValueRange<float>(0.7f, 2f)));
+
+            _referenceHudStyleOverrides = Config.Bind(
+                "AR Canopy",
+                "Reference HUD Style Overrides",
+                string.Empty,
+                "Optional token=Style pairs separated by semicolons, for example " +
+                "'F-14=Tomcat;F-16=Viper;JF-17=Thunder'.");
+
             _arCanopyFeedDistanceMode = Config.Bind(
                 "AR Canopy",
                 "AR Canopy Feed Distance Mode",
@@ -4276,12 +4575,6 @@ namespace SeeThroughAirframe
                 "Show Target Markers",
                 true,
                 "Draw custom markers for detected enemy aircraft.");
-            _coffinIncludeUndetected = Config.Bind(
-                "AR Canopy",
-                "Include Undetected Targets",
-                false,
-                "Also draw markers for enemy units that are not currently detected " +
-                "on the map. Off by default to match the game map and HUD detection rules.");
             _coffinIncludeFriendly = Config.Bind(
                 "AR Canopy",
                 "Include Friendly Markers",
@@ -4424,7 +4717,6 @@ namespace SeeThroughAirframe
                     "Maximum opacity of the AR Canopy ODS panel.",
                     new AcceptableValueRange<float>(0.1f, 1f)));
             MarkAdvanced(
-                _coffinIncludeUndetected,
                 _coffinMarkerMaxRange);
 
             MarkAdvanced(
@@ -5210,6 +5502,26 @@ namespace SeeThroughAirframe
             }
         }
 
+        private void MigrateStartupReplayMode()
+        {
+            if (!_configExistedAtLoad ||
+                _startupReplayMigrated == null ||
+                _startupReplayMigrated.Value)
+            {
+                return;
+            }
+
+            if (_startupReplayMode.Value ==
+                StartupReplayMode.EveryEntry)
+            {
+                _startupReplayMode.Value =
+                    StartupReplayMode.FirstEntryOnly;
+            }
+
+            _startupReplayMigrated.Value = true;
+            Config.Save();
+        }
+
         private void MigrateLightAmpFullColor()
         {
             if (_lightAmpFullColorMigrated == null ||
@@ -5762,7 +6074,7 @@ namespace SeeThroughAirframe
             {
                 GUI.FocusControl(null);
                 CloseConfigurationManagerWindow();
-                _crosshairEditor?.ShowEditor();
+                _crosshairEditor?.ShowMarkers();
             }
 
             if (GUILayout.Button(
@@ -5960,8 +6272,7 @@ namespace SeeThroughAirframe
             _feedShader = null;
             _targetMaskShader = null;
             LoadShaderBundle();
-            _targetContour?.Ensure(_targetMaskShader);
-            _irSilhouetteMask?.Ensure(_targetMaskShader);
+            _targetMask?.Ensure(_targetMaskShader);
         }
 
         private void LoadGimbalFontAtlas()
@@ -7082,6 +7393,11 @@ namespace SeeThroughAirframe
                 _isolation?.BeginFeedRender();
             }
 
+            if (_cockpitCamera != null && camera == _cockpitCamera)
+            {
+                _isolation?.BeginCockpitRender();
+            }
+
             if (!_sessionActive)
             {
                 return;
@@ -7113,6 +7429,11 @@ namespace SeeThroughAirframe
             {
                 _isolation?.EndFeedRender();
             }
+
+            if (_cockpitCamera != null && camera == _cockpitCamera)
+            {
+                _isolation?.EndCockpitRender();
+            }
         }
 
         private void LateUpdate()
@@ -7129,7 +7450,11 @@ namespace SeeThroughAirframe
                 _flirBlend = 0f;
                 _startupTimer = 0f;
                 _startupEffectActive = false;
+                _startupSplashWasPlaying = false;
+                _startupSplashFadeRemaining = 0f;
+                _startupSplashAlpha = 0f;
                 _previousWantFlir = false;
+                StopStartupSfx();
                 StopFlirSession();
                 ResetZoom();
                 _podGameHud?.Deactivate();
@@ -7139,9 +7464,11 @@ namespace SeeThroughAirframe
 
             if (_profileAircraft != aircraft)
             {
+                StopStartupSfx();
                 StopFlirSession();
                 _profileAircraft = aircraft;
                 _startupPlayed = false;
+                _previousWantFlir = false;
                 _podTarget?.Reset();
                 _podNav?.Reset();
                 _podCamera?.Reset();
@@ -7175,26 +7502,52 @@ namespace SeeThroughAirframe
                 if (wantFlir)
                 {
                     ApplyStartupProfile(_profileUnitName);
-                    bool playStartup =
-                        _startupReplayMode.Value == StartupReplayMode.EveryEntry ||
-                        !_startupPlayed;
+                    bool manual = _manualStartupReplayQueued;
+                    bool explicitRequest = _startupRequested || manual;
+                    bool playStartup = manual ||
+                        (explicitRequest
+                            ? _startupReplayMode.Value ==
+                              StartupReplayMode.EveryEntry ||
+                              !_startupPlayed
+                            : !_startupPlayed);
+                    _startupRequested = false;
+                    _manualStartupReplayQueued = false;
 
-                    if (playStartup &&
-                        _activeStartupEffect != StartupEffect.Instant)
+                    if (playStartup)
                     {
                         _startupPlayed = true;
-                        _startupDelayRemaining = _activeStartupDelay;
-                        float effectDuration =
-                            _activeStartupEffect == StartupEffect.Fade
-                                ? duration
-                                : Mathf.Max(0.1f, _activeStartupDuration);
-                        _startupTimer = effectDuration;
-                        _startupEffectActive = true;
-                        _flirBlend = 0f;
+                        _startupTrigger = manual
+                            ? "Manual"
+                            : explicitRequest
+                                ? "ModeEntry"
+                                : "FirstEntry";
+                        if (_activeStartupEffect != StartupEffect.Instant)
+                        {
+                            _startupDelayRemaining = _activeStartupDelay;
+                            float effectDuration =
+                                _activeStartupEffect == StartupEffect.Fade
+                                    ? duration
+                                    : Mathf.Max(
+                                        0.1f,
+                                        _activeStartupDuration);
+                            _startupTimer = effectDuration;
+                            _startupEffectActive = true;
+                            _flirBlend = 0f;
+                        }
+                        else
+                        {
+                            _flirBlend = 1f;
+                        }
+
+                        PlayStartupSfx();
                     }
                     else
                     {
+                        _startupTrigger = explicitRequest
+                            ? "ModeEntrySkipped"
+                            : "ViewReturnSkipped";
                         _flirBlend = 1f;
+                        StopStartupSfx();
                     }
                 }
                 else if (_activeStartupEffect == StartupEffect.Instant)
@@ -7316,6 +7669,9 @@ namespace SeeThroughAirframe
                 }
             }
 
+            UpdateStartupSplash(deltaTime, wantFlir);
+            TickStartupSfx(wantFlir);
+
             if (wantFlir && _flirBlend > 0.001f)
             {
                 if (!_sessionActive)
@@ -7336,6 +7692,55 @@ namespace SeeThroughAirframe
             }
 
             ApplyGlobals(_flirBlend);
+        }
+
+        private void UpdateStartupSplash(float deltaTime, bool wantFlir)
+        {
+            if (!wantFlir ||
+                _startupSplashEnabled == null ||
+                !_startupSplashEnabled.Value)
+            {
+                _startupSplashWasPlaying = false;
+                _startupSplashFadeRemaining = 0f;
+                _startupSplashAlpha = 0f;
+                return;
+            }
+
+            bool playing =
+                _startupEffectActive &&
+                _startupDelayRemaining <= 0.0001f;
+            if (playing)
+            {
+                _startupSplashWasPlaying = true;
+                _startupSplashFadeRemaining = 0f;
+                _startupSplashAlpha = 1f;
+                return;
+            }
+
+            if (_startupSplashWasPlaying)
+            {
+                _startupSplashWasPlaying = false;
+                _startupSplashFadeDuration = Mathf.Max(
+                    0.05f,
+                    _startupSplashFade != null
+                        ? _startupSplashFade.Value
+                        : 0.18f);
+                _startupSplashFadeRemaining = _startupSplashFadeDuration;
+                _startupSplashAlpha = 1f;
+            }
+
+            if (_startupSplashFadeRemaining > 0f)
+            {
+                _startupSplashFadeRemaining = Mathf.Max(
+                    0f,
+                    _startupSplashFadeRemaining - deltaTime);
+                _startupSplashAlpha =
+                    _startupSplashFadeRemaining /
+                    Mathf.Max(0.05f, _startupSplashFadeDuration);
+                return;
+            }
+
+            _startupSplashAlpha = 0f;
         }
 
         private void HandleToggleKey()
@@ -7609,6 +8014,31 @@ namespace SeeThroughAirframe
                           !_targetingPodActive;
             bool wasActive = _arCanopyActive;
             _arCanopyActive = active;
+            bool referenceHudActive =
+                _referenceHudEnabled != null &&
+                _referenceHudEnabled.Value;
+            bool referenceMarkers =
+                _coffinShowTargets == null ||
+                _coffinShowTargets.Value;
+            bool feedMarkers =
+                inCockpit &&
+                !active &&
+                !_targetingPodActive &&
+                _showTargetOutlines != null &&
+                _showTargetOutlines.Value &&
+                _flirBlend > 0.001f;
+            bool hideBaseMarkers =
+                _hideBaseMarkerSprites != null &&
+                _hideBaseMarkerSprites.Value &&
+                ((active && referenceHudActive && referenceMarkers) ||
+                 feedMarkers);
+            _hudMarkerAlpha?.Update(hideBaseMarkers);
+            _referenceHudSuppression?.Update(
+                aircraft,
+                active &&
+                referenceHudActive &&
+                _sessionActive &&
+                _profileAircraft != null);
             UpdateCanopyDeadPixels(aircraft, active);
 
             if (!active)
@@ -7647,33 +8077,29 @@ namespace SeeThroughAirframe
                 RecordTesterLog(
                     "AR Canopy active: aircraft=" + aircraftName +
                     " vision=" + ModeNames.DisplayName(_currentMode) +
-                    " cockpit rendered, game HUD preserved.");
+                    " cockpit rendered, " +
+                    (referenceHudActive
+                        ? "game HUD replaced by reference HUD."
+                        : "game HUD preserved."));
                 Logger.LogInfo(
                     "AR Canopy active: aircraft=" + aircraftName +
                     " vision=" + ModeNames.DisplayName(_currentMode) +
-                    " cockpit rendered, game HUD preserved.");
+                    " cockpit rendered, " +
+                    (referenceHudActive
+                        ? "game HUD replaced by reference HUD."
+                        : "game HUD preserved."));
 
-                if (_currentMode != SeeThroughMode.Off &&
-                    _enableFlirTint.Value)
-                {
-                    // Enabling the canopy is a vision-feed entry point too.
-                    // Replay the configured startup reveal instead of only
-                    // playing it when the mode key changes.
-                    ReplayStartupEffect();
-                }
             }
 
-            if (!IsArCanopyHudActive())
+            if (!IsArCanopyHudActive() && !referenceHudActive)
             {
                 ClearArCanopyState();
                 return;
             }
 
-            _coffinTargets?.Update(
+            _hudContacts?.Update(
                 aircraft,
                 Time.unscaledDeltaTime,
-                _coffinIncludeUndetected != null &&
-                _coffinIncludeUndetected.Value,
                 _coffinIncludeFriendly == null ||
                 _coffinIncludeFriendly.Value,
                 _coffinMarkerMaxRange != null
@@ -7687,7 +8113,7 @@ namespace SeeThroughAirframe
 
         private void ClearArCanopyState()
         {
-            _coffinTargets?.Clear();
+            _hudContacts?.Clear();
             _coffinHitmarkers?.Reset();
             _coffinNotches?.Reset();
             _odsNotchCues.Clear();
@@ -7945,6 +8371,178 @@ namespace SeeThroughAirframe
             }
         }
 
+        private void DrawReferenceHud()
+        {
+            if (!_referenceHudEnabled.Value ||
+                _referenceHud == null ||
+                !IsArCanopyActive() ||
+                !_sessionActive ||
+                _profileAircraft == null)
+            {
+                return;
+            }
+
+            if ((_settingsWindow != null && _settingsWindow.IsOpen) ||
+                (_crosshairEditor != null && _crosshairEditor.IsOpen) ||
+                _testerConsoleOpen ||
+                Cursor.visible)
+            {
+                return;
+            }
+
+            ReferenceHudStyle style = ResolveReferenceHudStyle(_profileAircraft);
+            ReferenceHudFontMode fontMode = _referenceHudFont.Value;
+            bool pixelated =
+                fontMode == ReferenceHudFontMode.Pixelated ||
+                (fontMode == ReferenceHudFontMode.Auto &&
+                 style == ReferenceHudStyle.Hornet);
+
+            if (_crosshairEditor != null)
+            {
+                _crosshairEditor.GetCoffinMarkerSettings(
+                    _coffinMarkerSettings);
+                _crosshairEditor.GetCoffinGunPipSettings(
+                    _coffinGunPipSettings);
+            }
+
+            bool showTargets =
+                _coffinShowTargets == null ||
+                _coffinShowTargets.Value;
+
+            Unit target = null;
+            if (_profileAircraft.weaponManager != null)
+            {
+                List<Unit> targets =
+                    _profileAircraft.weaponManager.GetTargetList();
+                if (targets != null && targets.Count > 0)
+                {
+                    target = targets[0];
+                }
+            }
+
+            if (target == null && _podTarget != null)
+            {
+                target = _podTarget.PrimaryUnit;
+            }
+
+            ReferenceHudSettings settings = new ReferenceHudSettings
+            {
+                Style = style,
+                Pixelated = pixelated,
+                Density = _referenceHudDensity.Value,
+                Scale = _referenceHudScale.Value,
+                Opacity = _referenceHudOpacity.Value,
+                PixelScale = _referenceHudPixelScale.Value,
+                Color = _referenceHudColor.Value,
+                OffsetX = _referenceHudOffsetX.Value,
+                OffsetY = _referenceHudOffsetY.Value,
+                Imperial = ResolveCoffinUnits() == PodUnits.Imperial,
+                Target = target,
+                ModeLabel = target != null ? "ARM" : "NAV",
+                Baro = ResolveCoffinUnits() == PodUnits.Imperial
+                    ? "29.92"
+                    : "1013",
+                Markers = showTargets ? _coffinMarkerSettings : null,
+                Contacts = showTargets && _hudContacts != null
+                    ? _hudContacts.Contacts
+                    : null,
+                MaxMarkers = _coffinMaxTargets != null
+                    ? _coffinMaxTargets.Value
+                    : 24,
+                ShowGunSight = _coffinGunSight == null ||
+                               _coffinGunSight.Value,
+                GunPip = _coffinGunPipSettings
+            };
+            _referenceHud.Draw(
+                _profileAircraft,
+                _mainCamera != null ? _mainCamera : FindMainCamera(),
+                settings);
+        }
+
+        private ReferenceHudStyle ResolveReferenceHudStyle(
+            Aircraft aircraft)
+        {
+            if (_referenceHudStyle.Value != ReferenceHudStyle.Auto)
+            {
+                return _referenceHudStyle.Value;
+            }
+
+            string name = aircraft != null
+                ? (aircraft.unitName + " " + aircraft.name + " " +
+                   (aircraft.definition != null
+                       ? aircraft.definition.unitName
+                       : string.Empty)).ToLowerInvariant()
+                : string.Empty;
+            string overrides = _referenceHudStyleOverrides.Value;
+            if (!string.IsNullOrEmpty(overrides))
+            {
+                string[] parts = overrides.Split(';');
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    string part = parts[i].Trim();
+                    int equals = part.IndexOf('=');
+                    if (equals <= 0 || equals >= part.Length - 1)
+                    {
+                        continue;
+                    }
+
+                    string token = part.Substring(0, equals).Trim();
+                    string value = part.Substring(equals + 1).Trim();
+                    if (name.IndexOf(
+                            token.ToLowerInvariant(),
+                            StringComparison.Ordinal) < 0)
+                    {
+                        continue;
+                    }
+
+                    ReferenceHudStyle parsed;
+                    if (Enum.TryParse(value, true, out parsed) &&
+                        parsed != ReferenceHudStyle.Auto)
+                    {
+                        return parsed;
+                    }
+                }
+            }
+
+            if (name.IndexOf("f-14", StringComparison.Ordinal) >= 0 ||
+                name.IndexOf("f14", StringComparison.Ordinal) >= 0 ||
+                name.IndexOf("tomcat", StringComparison.Ordinal) >= 0)
+            {
+                return ReferenceHudStyle.Tomcat;
+            }
+
+            if (name.IndexOf("f-16", StringComparison.Ordinal) >= 0 ||
+                name.IndexOf("f16", StringComparison.Ordinal) >= 0 ||
+                name.IndexOf("viper", StringComparison.Ordinal) >= 0)
+            {
+                return ReferenceHudStyle.Viper;
+            }
+
+            if (name.IndexOf("f/a-18", StringComparison.Ordinal) >= 0 ||
+                name.IndexOf("fa-18", StringComparison.Ordinal) >= 0 ||
+                name.IndexOf("f18", StringComparison.Ordinal) >= 0 ||
+                name.IndexOf("hornet", StringComparison.Ordinal) >= 0)
+            {
+                return ReferenceHudStyle.Hornet;
+            }
+
+            if (name.IndexOf("c-130", StringComparison.Ordinal) >= 0 ||
+                name.IndexOf("c130", StringComparison.Ordinal) >= 0 ||
+                name.IndexOf("herc", StringComparison.Ordinal) >= 0)
+            {
+                return ReferenceHudStyle.Herc;
+            }
+
+            if (name.IndexOf("jf-17", StringComparison.Ordinal) >= 0 ||
+                name.IndexOf("jf17", StringComparison.Ordinal) >= 0 ||
+                name.IndexOf("thunder", StringComparison.Ordinal) >= 0)
+            {
+                return ReferenceHudStyle.Thunder;
+            }
+
+            return ReferenceHudStyle.Generic;
+        }
+
         private void DrawArCanopyHud()
         {
             if (_coffinHud == null ||
@@ -8061,8 +8659,8 @@ namespace SeeThroughAirframe
                 _currentMode,
                 settings,
                 _flirBlend,
-                _coffinTargets != null
-                    ? _coffinTargets.Contacts
+                _hudContacts != null
+                    ? _hudContacts.Contacts
                     : null,
                 _coffinHitmarkers != null
                     ? _coffinHitmarkers.Hits
@@ -8111,9 +8709,8 @@ namespace SeeThroughAirframe
 
         private bool IsArCanopyHudActive()
         {
-            return _arCanopyActive &&
-                   _arCanopyHudOverlay != null &&
-                   _arCanopyHudOverlay.Value;
+            // Legacy COFFIN canopy HUD retired; reference HUD has its own toggle.
+            return false;
         }
 
         private float GetActiveWindowPadding()
@@ -8142,7 +8739,16 @@ namespace SeeThroughAirframe
                 _podGameHud?.Deactivate();
             }
 
+            bool enteringFlir =
+                mode == SeeThroughMode.FLIR &&
+                _currentMode != SeeThroughMode.FLIR;
             _currentMode = mode;
+            if (enteringFlir)
+            {
+                _startupRequested = true;
+                _startupTrigger = "ModeEntry";
+            }
+
             if (mode != SeeThroughMode.Off)
             {
                 _lastVisionMode = mode;
@@ -8184,7 +8790,16 @@ namespace SeeThroughAirframe
                 return;
             }
 
+            bool enteringFlir =
+                _mode.Value == SeeThroughMode.FLIR &&
+                _currentMode != SeeThroughMode.FLIR;
             _currentMode = _mode.Value;
+            if (enteringFlir)
+            {
+                _startupRequested = true;
+                _startupTrigger = "ModeEntry";
+            }
+
             if (_targetingPodActive &&
                 _currentMode != SeeThroughMode.FLIR)
             {
@@ -8356,16 +8971,20 @@ namespace SeeThroughAirframe
         {
             if (!_sessionActive || _flirBlend <= 0.001f)
             {
-                _startupPlayed = false;
+                _manualStartupReplayQueued = true;
+                _startupTrigger = "ManualQueued";
                 RecordTesterLog(
                     "Startup replay queued for the next FLIR entry.");
                 return;
             }
 
             ApplyStartupProfile(_profileUnitName);
+            _startupTrigger = "Manual";
             if (_activeStartupEffect == StartupEffect.Instant)
             {
-                RecordTesterLog("Startup replay skipped: effect is Instant.");
+                PlayStartupSfx();
+                RecordTesterLog(
+                    "Startup replay: effect is Instant; SFX only.");
                 return;
             }
 
@@ -8382,9 +9001,84 @@ namespace SeeThroughAirframe
                 ? 0f
                 : 1f;
             _startupPlayed = true;
+            PlayStartupSfx();
             RecordTesterLog(
                 "Startup effect replayed: " + _activeStartupEffect +
                 " duration=" + duration.ToString("0.00"));
+        }
+
+        private void PlayStartupSfx()
+        {
+            if (_startupSfx == null)
+            {
+                return;
+            }
+
+            if (_startupSfxEnabled == null ||
+                !_startupSfxEnabled.Value)
+            {
+                _startupSfx.Stop();
+                return;
+            }
+
+            StartupSfxFadeMode mode = _startupSfxFadeMode != null
+                ? _startupSfxFadeMode.Value
+                : StartupSfxFadeMode.FadeWithAnimation;
+            if (_activeStartupEffect == StartupEffect.Instant &&
+                mode == StartupSfxFadeMode.FadeWithAnimation)
+            {
+                mode = StartupSfxFadeMode.LetClipFinish;
+            }
+
+            _activeStartupSfxFadeMode = mode;
+            _startupSfx.Play(
+                _startupSfxPath != null
+                    ? _startupSfxPath.Value
+                    : string.Empty,
+                _startupSfxTrim != null ? _startupSfxTrim.Value : 1f,
+                mode);
+        }
+
+        private void StopStartupSfx()
+        {
+            _startupSfx?.Stop();
+        }
+
+        private void TickStartupSfx(bool wantFlir)
+        {
+            if (_startupSfx == null)
+            {
+                return;
+            }
+
+            if (_startupSfx.IsTesting)
+            {
+                _startupSfx.Tick(
+                    false,
+                    0f,
+                    _activeStartupSfxFadeMode,
+                    _startupSfxTrim != null ? _startupSfxTrim.Value : 1f);
+                return;
+            }
+
+            if (!wantFlir ||
+                _startupSfxEnabled == null ||
+                !_startupSfxEnabled.Value)
+            {
+                _startupSfx.Stop();
+                return;
+            }
+
+            StartupSfxFadeMode mode = _activeStartupSfxFadeMode;
+            bool active =
+                _startupEffectActive ||
+                _startupDelayRemaining > 0f ||
+                _startupTimer > 0f;
+            _startupSfx.Tick(
+                active,
+                _startupProgress,
+                mode,
+                _startupSfxTrim != null ? _startupSfxTrim.Value : 1f);
         }
 
         private void StartFlirSession(Aircraft aircraft)
@@ -8454,7 +9148,7 @@ namespace SeeThroughAirframe
             _isolationRefreshTimer = IsolationRefreshInterval;
             _appliedOverlayMode = _cockpitOverlay.Value;
             _nextContourRenderTime = 0f;
-            _nextIrSilhouetteUpdate = 0f;
+            _nextTargetMaskUpdate = 0f;
             _nextOutlineUpdateTime = 0f;
             _nextCrosshairUpdateTime = 0f;
             _nextOutlineCollectTime = 0f;
@@ -8486,6 +9180,7 @@ namespace SeeThroughAirframe
         private void StopFlirSession()
         {
             bool wasActive = _sessionActive;
+            StopStartupSfx();
 
             _feedQuad.SetVisible(false);
             _flirRig.SetEnabled(false);
@@ -8496,14 +9191,13 @@ namespace SeeThroughAirframe
             _isolation.Restore();
             RestoreCameraMasks();
             _outlineTracker.Reset();
-            _targetContour?.SetActive(false);
             _turretGimbal?.Reset();
             RestoreNightVisionAfterFeed();
 
             _sessionActive = false;
             _isolationRefreshTimer = 0f;
             _nextContourRenderTime = 0f;
-            _nextIrSilhouetteUpdate = 0f;
+            _nextTargetMaskUpdate = 0f;
             _nextOutlineUpdateTime = 0f;
             _nextCrosshairUpdateTime = 0f;
             _nextOutlineCollectTime = 0f;
@@ -8910,8 +9604,7 @@ namespace SeeThroughAirframe
             UpdateTargetOutlines(aircraft);
             if (refreshFeed)
             {
-                UpdateTargetContour(aircraft);
-                UpdateIrSilhouette(aircraft);
+                UpdateTargetMask(aircraft);
 
                 UpdateSensorEffects(aircraft);
                 UpdateTurretGimbal(aircraft);
@@ -10271,6 +10964,20 @@ namespace SeeThroughAirframe
 
         private void UpdateTargetOutlines(Aircraft aircraft)
         {
+            // The AR Canopy reference HUD owns target markers while it is
+            // active. Do not also publish feed-shader markers, or every target
+            // receives two overlapping symbols.
+            bool referenceHudOwnsMarkers =
+                IsArCanopyActive() &&
+                _referenceHudEnabled != null &&
+                _referenceHudEnabled.Value &&
+                (_coffinShowTargets == null || _coffinShowTargets.Value);
+            if (referenceHudOwnsMarkers)
+            {
+                _outlineTracker.Reset();
+                return;
+            }
+
             if (_showTargetOutlines.Value &&
                 !_targetingPodActive &&
                 _flirBlend > 0.001f &&
@@ -10357,9 +11064,9 @@ namespace SeeThroughAirframe
             }
         }
 
-        private void UpdateTargetContour(Aircraft aircraft)
+        private void UpdateTargetMask(Aircraft aircraft)
         {
-            if (_targetContour == null ||
+            if (_targetMask == null ||
                 _flirRig == null ||
                 _flirRig.Camera == null ||
                 _flirRig.Texture == null)
@@ -10367,26 +11074,26 @@ namespace SeeThroughAirframe
                 return;
             }
 
-            bool contourWanted =
-                _targetingPodActive ||
-                (_showTargetOutlines.Value &&
-                 (_targetContourOverlay.Value ||
-                  _targetStyle.Value == TargetOutlineStyle.Contour));
-            bool styleContour =
-                _targetStyle.Value == TargetOutlineStyle.Contour;
-            TargetContourScope scope = _targetingPodActive
-                ? (_podTdContourOverlay.Value
-                    ? _podContourScope.Value
-                    : TargetContourScope.Off)
-                : (_currentMode == SeeThroughMode.FLIR
-                    ? _targetContourScope.Value
-                    : _targetContourCctvScope.Value);
-
-            if (scope == TargetContourScope.Off ||
-                !contourWanted ||
-                _targetContourOpacity.Value <= 0.001f)
+            bool silhouette =
+                _irSilhouetteEnabled.Value &&
+                _irSilhouetteOpacity.Value > 0.001f &&
+                _irSilhouetteScope.Value != TargetContourScope.Off;
+            bool contour =
+                !IsArCanopyActive() &&
+                _targetContourOverlay.Value &&
+                _targetContourOpacity.Value > 0.001f &&
+                _targetContourScope.Value != TargetContourScope.Off;
+            if ((!silhouette && !contour) ||
+                _flirBlend <= 0.001f ||
+                GetEffectiveVisionMode() != SeeThroughMode.FLIR)
             {
-                _targetContour.SetActive(false);
+                _targetMask.SetActive(false);
+                Shader.SetGlobalFloat(PilotVisionGlobals.TargetMaskActive, 0f);
+                _targetMaskSilhouetteHold.Clear();
+                _targetMaskContourHold.Clear();
+                _targetMaskHoldRemovals.Clear();
+                _targetMaskActiveHoldUntil = 0f;
+                _targetMaskHeldCount = 0;
                 return;
             }
 
@@ -10394,130 +11101,430 @@ namespace SeeThroughAirframe
                 _contourMaskUpdateRate.Value,
                 1f,
                 60f);
-            if (Time.unscaledTime < _nextContourRenderTime)
+            if (Time.unscaledTime < _nextTargetMaskUpdate)
             {
                 return;
             }
 
-            _nextContourRenderTime = Time.unscaledTime + interval;
-            _targetContour.Ensure(_targetMaskShader);
-            _performance?.Begin(PerfSection.Contours);
-            _targetContour.UpdateMask(
-                aircraft,
+            _nextTargetMaskUpdate = Time.unscaledTime + interval;
+            _targetMaskSilhouetteUnits.Clear();
+            _targetMaskContourUnits.Clear();
+            float range = Mathf.Max(1000f, _irSilhouetteMaxRange.Value);
+
+            float now = Time.unscaledTime;
+            int heldUnits = 0;
+            if (silhouette)
+            {
+                int rejected = SelectTargetMaskUnits(
+                    aircraft,
+                    _flirRig.Camera,
+                    _irSilhouetteScope.Value,
+                    _irSilhouetteBuildings.Value,
+                    false,
+                    false,
+                    range,
+                    _targetMaskSilhouetteUnits,
+                    out int mapVisible);
+                _targetMaskMapVisibleCount = mapVisible;
+                _targetMaskLosRejectedCount = rejected;
+                heldUnits += ApplyTargetMaskHold(
+                    _targetMaskSilhouetteUnits,
+                    _targetMaskSilhouetteHold,
+                    now,
+                    0,
+                    TargetMaskHoldSeconds);
+            }
+            else
+            {
+                _targetMaskSilhouetteHold.Clear();
+            }
+
+            if (contour)
+            {
+                TargetContourScope contourScope =
+                    _targetingPodActive && _podTdContourOverlay.Value
+                        ? _podContourScope.Value
+                        : _targetContourScope.Value;
+                float contourRange = _targetingPodActive
+                    ? _podOverlayRange.Value
+                    : _targetMaxRange.Value;
+                SelectTargetMaskUnits(
+                    aircraft,
+                    _flirRig.Camera,
+                    contourScope,
+                    _targetEnemyBuildings.Value,
+                    _enemiesOnly.Value,
+                    true,
+                    contourRange,
+                    _targetMaskContourUnits,
+                    out _);
+                int limit = Mathf.Clamp(
+                    _targetContourMaxTargets.Value,
+                    1,
+                    64);
+                float contourHold = _targetContourKeepPrevious.Value
+                    ? 3f
+                    : TargetMaskHoldSeconds;
+                heldUnits += ApplyTargetMaskHold(
+                    _targetMaskContourUnits,
+                    _targetMaskContourHold,
+                    now,
+                    limit,
+                    contourHold);
+            }
+            else
+            {
+                _targetMaskContourHold.Clear();
+            }
+
+            _targetMaskHeldCount = heldUnits;
+
+            _targetMask.ActiveLodOnly = _irSilhouetteActiveLod.Value;
+            _targetMask.Update(
                 _flirRig.Camera,
                 _flirRig.Texture,
                 _targetContourResolutionScale.Value,
-                styleContour,
-                scope,
-                _enemiesOnly.Value,
-                _targetingPodActive
-                    ? _podOverlayRange.Value
-                    : _targetMaxRange.Value,
-                _targetContourMaxTargets.Value,
-                _targetContourKeepPrevious.Value,
-                _targetingPodActive && _podTarget != null
-                    ? (_podTarget.PrimaryUnit != null
-                        ? _podTarget.PrimaryUnit
-                        : _podTarget.Target)
-                    : null);
-            _targetContour.Render();
-            _performance?.End(PerfSection.Contours);
+                _targetMaskSilhouetteUnits,
+                _targetMaskContourUnits,
+                true);
+            if (_targetMask.IsActive)
+            {
+                _targetMask.Render();
+            }
+
+            bool active = _targetMask.IsActive;
+            if (active)
+            {
+                _targetMaskActiveHoldUntil =
+                    now + TargetMaskActiveGraceSeconds;
+            }
+            else if (now < _targetMaskActiveHoldUntil &&
+                     _targetMask.Texture != null)
+            {
+                // Reuse the last rendered mask instead of blinking the whole
+                // overlay off for one update.
+                active = true;
+            }
+            _targetMaskSilhouetteDrawn = _targetMask.SilhouetteDrawn;
+            _targetMaskContourDrawn = _targetMask.ContourDrawn;
+            Shader.SetGlobalTexture(
+                PilotVisionGlobals.TargetMask,
+                active && _targetMask.Texture != null
+                    ? (Texture)_targetMask.Texture
+                    : Texture2D.blackTexture);
+            Shader.SetGlobalFloat(
+                PilotVisionGlobals.TargetMaskActive,
+                active ? 1f : 0f);
+            Shader.SetGlobalFloat(
+                PilotVisionGlobals.TargetMaskFillOpacity,
+                silhouette
+                    ? Mathf.Clamp01(_irSilhouetteOpacity.Value)
+                    : 0f);
+            Shader.SetGlobalFloat(
+                PilotVisionGlobals.TargetMaskOutlineOpacity,
+                contour
+                    ? Mathf.Clamp01(_targetContourOpacity.Value)
+                    : 0f);
+            Shader.SetGlobalFloat(
+                PilotVisionGlobals.TargetMaskOutlineThickness,
+                Mathf.Clamp(_targetContourThickness.Value, 1f, 4f));
+            Shader.SetGlobalFloat(
+                PilotVisionGlobals.TargetMaskFlipY,
+                _irMaskFlipY.Value || _targetContourMaskFlipY.Value
+                    ? 1f
+                    : 0f);
+            Shader.SetGlobalFloat(
+                PilotVisionGlobals.TargetMaskDebug,
+                _irMaskPreview.Value ? 1f : 0f);
+            Color contourColor = _targetContourColor.Value;
+            contourColor.a = 1f;
+            Shader.SetGlobalColor(
+                PilotVisionGlobals.TargetContourColor,
+                contourColor);
         }
 
-        private void UpdateIrSilhouette(Aircraft aircraft)
+        private int ApplyTargetMaskHold(
+            List<Unit> units,
+            Dictionary<int, TargetMaskHoldEntry> hold,
+            float now,
+            int limit,
+            float holdSeconds)
         {
-            if (_irSilhouetteMask == null ||
-                _flirRig == null ||
-                _flirRig.Camera == null ||
-                _flirRig.Texture == null)
+            if (limit > 0 && units.Count > limit)
             {
-                return;
+                units.RemoveRange(limit, units.Count - limit);
             }
 
-            bool enabled =
-                _irSilhouetteEnabled.Value &&
-                _irSilhouetteOpacity.Value > 0.001f &&
-                _flirBlend > 0.001f &&
-                GetEffectiveVisionMode() == SeeThroughMode.FLIR;
-            if (!enabled)
+            for (int i = 0; i < units.Count; i++)
             {
-                _irSilhouetteMask.SetActive(false);
-                Shader.SetGlobalFloat(PilotVisionGlobals.IrMaskActive, 0f);
-                return;
-            }
-
-            float interval = 1f / Mathf.Clamp(
-                _contourMaskUpdateRate.Value,
-                1f,
-                30f);
-            if (Time.unscaledTime < _nextIrSilhouetteUpdate)
-            {
-                return;
-            }
-
-            _nextIrSilhouetteUpdate = Time.unscaledTime + interval;
-            _irSilhouetteUnits.Clear();
-            List<Unit> allUnits = UnitRegistry.allUnits;
-            if (allUnits != null)
-            {
-                float maxRange = Mathf.Max(500f, _irSilhouetteMaxRange.Value);
-                Vector3 origin = _mainCamera != null
-                    ? _mainCamera.transform.position
-                    : _flirRig.Camera.transform.position;
-                for (int i = 0; i < allUnits.Count; i++)
+                Unit unit = units[i];
+                if (unit == null)
                 {
-                    Unit unit = allUnits[i];
-                    if (unit == null ||
-                        unit.disabled ||
-                        (!(unit is Aircraft) &&
-                         !(unit is GroundVehicle) &&
-                         !(unit is Ship)))
-                    {
-                        continue;
-                    }
+                    continue;
+                }
 
-                    if ((unit.transform.position - origin).sqrMagnitude >
-                        maxRange * maxRange)
-                    {
-                        continue;
-                    }
+                int id = unit.GetInstanceID();
+                TargetMaskHoldEntry entry;
+                if (!hold.TryGetValue(id, out entry))
+                {
+                    entry = new TargetMaskHoldEntry();
+                    hold.Add(id, entry);
+                }
 
-                    _irSilhouetteUnits.Add(unit);
+                entry.Unit = unit;
+                entry.Expires = now + Mathf.Max(0.05f, holdSeconds);
+            }
+
+            _targetMaskHoldRemovals.Clear();
+            foreach (KeyValuePair<int, TargetMaskHoldEntry> pair in hold)
+            {
+                Unit unit = pair.Value.Unit;
+                if (unit == null ||
+                    unit.disabled ||
+                    pair.Value.Expires <= now)
+                {
+                    _targetMaskHoldRemovals.Add(pair.Key);
                 }
             }
 
-            float range = Mathf.Max(500f, _irSilhouetteMaxRange.Value);
-            _irSilhouetteMask.Update(
-                _flirRig.Camera,
-                _flirRig.Texture,
-                _targetContourResolutionScale.Value,
-                _irSilhouetteUnits,
-                range * 0.75f,
-                range,
-                true);
-            _irSilhouetteMask.Render();
+            for (int i = 0; i < _targetMaskHoldRemovals.Count; i++)
+            {
+                hold.Remove(_targetMaskHoldRemovals[i]);
+            }
 
-            bool active = _irSilhouetteMask.IsActive;
-            Shader.SetGlobalTexture(
-                PilotVisionGlobals.IrMask,
-                active && _irSilhouetteMask.Texture != null
-                    ? (Texture)_irSilhouetteMask.Texture
-                    : Texture2D.blackTexture);
-            Shader.SetGlobalFloat(
-                PilotVisionGlobals.IrMaskActive,
-                active ? 1f : 0f);
-            Shader.SetGlobalFloat(
-                PilotVisionGlobals.IrMaskOpacity,
-                active ? Mathf.Clamp01(_irSilhouetteOpacity.Value) : 0f);
-            Shader.SetGlobalFloat(
-                PilotVisionGlobals.IrMaskFlipY,
-                _targetContourMaskFlipY.Value ? 1f : 0f);
-            Shader.SetGlobalFloat(
-                PilotVisionGlobals.IrMaskFeather,
-                Mathf.Clamp(_irSilhouetteFeather.Value, 0.5f, 8f));
-            Shader.SetGlobalFloat(
-                PilotVisionGlobals.IrMaskGlow,
-                Mathf.Clamp01(_irSilhouetteGlow.Value));
+            int held = 0;
+            if (limit <= 0 || units.Count < limit)
+            {
+                foreach (KeyValuePair<int, TargetMaskHoldEntry> pair in hold)
+                {
+                    if (limit > 0 && units.Count >= limit)
+                    {
+                        break;
+                    }
+
+                    Unit unit = pair.Value.Unit;
+                    if (unit == null || unit.disabled)
+                    {
+                        continue;
+                    }
+
+                    bool duplicate = false;
+                    for (int i = 0; i < units.Count; i++)
+                    {
+                        if (units[i] == unit)
+                        {
+                            duplicate = true;
+                            break;
+                        }
+                    }
+
+                    if (duplicate)
+                    {
+                        continue;
+                    }
+
+                    units.Add(unit);
+                    held++;
+                }
+            }
+
+            return held;
+        }
+
+        private int SelectTargetMaskUnits(
+            Aircraft aircraft,
+            Camera camera,
+            TargetContourScope scope,
+            bool includeBuildings,
+            bool enemiesOnly,
+            bool includeAircraft,
+            float maxRange,
+            List<Unit> results,
+            out int mapVisible)
+        {
+            results.Clear();
+            _targetMaskSources.Clear();
+            _targetMaskSeen.Clear();
+            mapVisible = 0;
+            if (scope == TargetContourScope.Off)
+            {
+                return 0;
+            }
+
+            List<Unit> targets = aircraft != null &&
+                                 aircraft.weaponManager != null
+                ? aircraft.weaponManager.GetTargetList()
+                : null;
+
+            if (scope == TargetContourScope.SelectedTarget)
+            {
+                if (targets != null && targets.Count > 0)
+                {
+                    _targetMaskSources.Add(targets[0]);
+                }
+                else if (_podTarget != null)
+                {
+                    Unit podTarget = _podTarget.PrimaryUnit != null
+                        ? _podTarget.PrimaryUnit
+                        : _podTarget.Target;
+                    if (podTarget != null)
+                    {
+                        _targetMaskSources.Add(podTarget);
+                    }
+                }
+            }
+            else if (scope == TargetContourScope.TargetList)
+            {
+                if (targets != null)
+                {
+                    _targetMaskSources.AddRange(targets);
+                }
+            }
+            else
+            {
+                if (targets != null)
+                {
+                    _targetMaskSources.AddRange(targets);
+                }
+
+                FactionHQ hq = aircraft != null
+                    ? aircraft.NetworkHQ
+                    : null;
+                if (hq != null)
+                {
+                    foreach (KeyValuePair<PersistentID, TrackingInfo> entry in
+                             hq.trackingDatabase)
+                    {
+                        TrackingInfo info = entry.Value;
+                        Unit unit;
+                        if (info != null &&
+                            info.Observed() &&
+                            info.TryGetUnit(out unit) &&
+                            unit != null)
+                        {
+                            _targetMaskSources.Add(unit);
+                        }
+                    }
+                }
+
+                if (CombatHudMarkersField != null &&
+                    SceneSingleton<CombatHUD>.i != null)
+                {
+                    List<HUDUnitMarker> markers =
+                        CombatHudMarkersField.GetValue(
+                            SceneSingleton<CombatHUD>.i) as
+                            List<HUDUnitMarker>;
+                    if (markers != null)
+                    {
+                        for (int i = 0; i < markers.Count; i++)
+                        {
+                            HUDUnitMarker marker = markers[i];
+                            if (marker != null && marker.unit != null)
+                            {
+                                _targetMaskSources.Add(marker.unit);
+                            }
+                        }
+                    }
+                }
+            }
+
+            Vector3 origin = aircraft != null
+                ? aircraft.transform.position
+                : camera != null
+                    ? camera.transform.position
+                    : Vector3.zero;
+            int rejectedLos = 0;
+            for (int i = 0; i < _targetMaskSources.Count; i++)
+            {
+                Unit unit = _targetMaskSources[i];
+                if (unit == null ||
+                    unit.disabled ||
+                    unit == aircraft ||
+                    (!includeAircraft && unit is Aircraft) ||
+                    (!(unit is Aircraft) &&
+                     !(unit is GroundVehicle) &&
+                     !(unit is Ship) &&
+                     !(includeBuildings && unit is Building)))
+                {
+                    continue;
+                }
+
+                if (enemiesOnly &&
+                    (unit.NetworkHQ == null ||
+                     unit.NetworkHQ == aircraft.NetworkHQ))
+                {
+                    continue;
+                }
+
+                if ((unit.transform.position - origin).sqrMagnitude >
+                    maxRange * maxRange)
+                {
+                    continue;
+                }
+
+                if (!_targetMaskSeen.Add(unit.GetInstanceID()))
+                {
+                    continue;
+                }
+
+                mapVisible++;
+                if (_targetMaskRequireLos.Value &&
+                    !HasTargetMaskLineOfSight(camera, unit))
+                {
+                    rejectedLos++;
+                    continue;
+                }
+
+                results.Add(unit);
+            }
+
+            return rejectedLos;
+        }
+
+        private static bool HasTargetMaskLineOfSight(
+            Camera camera,
+            Unit unit)
+        {
+            if (camera == null || unit == null)
+            {
+                return false;
+            }
+
+            Vector3 end = unit.transform.position;
+            Vector3 start = camera.transform.position +
+                            camera.transform.forward *
+                            (camera.nearClipPlane + 0.25f);
+            float distance = Vector3.Distance(start, end);
+            if (distance <= camera.nearClipPlane + 0.3f)
+            {
+                return true;
+            }
+
+            int mask = ~((1 << OwnAircraftIsolation.PanelLayer) |
+                         (1 << OwnAircraftIsolation.CockpitExternalLayer) |
+                         (1 << OwnAircraftIsolation.FeedLayer) |
+                         (1 << OwnAircraftIsolation.WorldOnlyLayer) |
+                         (1 << 5));
+            RaycastHit hit;
+            if (!Physics.Linecast(
+                    start,
+                    end,
+                    out hit,
+                    mask,
+                    QueryTriggerInteraction.Ignore))
+            {
+                return true;
+            }
+
+            Unit hitUnit = hit.collider != null
+                ? hit.collider.GetComponentInParent<Unit>()
+                : null;
+            if (hitUnit == unit)
+            {
+                return true;
+            }
+
+            return hit.distance >= distance - 1.5f;
         }
 
         private void UpdateSensorEffects(Aircraft aircraft)
@@ -11158,45 +12165,6 @@ namespace SeeThroughAirframe
             Shader.SetGlobalColor(
                 PilotVisionGlobals.TurretTextColor,
                 gimbalText);
-
-            bool contourActive =
-                _targetContour != null &&
-                _targetContour.IsActive &&
-                blend > 0.001f;
-            Color contourColor = _targetContourColor.Value;
-            float contourOpacity = contourActive
-                ? visibility *
-                  Mathf.Clamp01(_targetContourOpacity.Value) *
-                  Mathf.Clamp01(contourColor.a)
-                : 0f;
-            Shader.SetGlobalTexture(
-                PilotVisionGlobals.TargetMask,
-                contourActive && _targetContour.Texture != null
-                    ? (Texture)_targetContour.Texture
-                    : Texture2D.blackTexture);
-            Shader.SetGlobalFloat(
-                PilotVisionGlobals.TargetContourActive,
-                contourOpacity > 0.001f ? 1f : 0f);
-            Shader.SetGlobalColor(
-                PilotVisionGlobals.TargetContourColor,
-                new Color(contourColor.r, contourColor.g, contourColor.b, 1f));
-            float feedScale = texture != null
-                ? texture.width / Mathf.Max(
-                    1f,
-                    Screen.width * GetWindowWidthFraction())
-                : 1f;
-            Shader.SetGlobalFloat(
-                PilotVisionGlobals.TargetContourThickness,
-                Mathf.Max(0.5f, _targetContourThickness.Value * feedScale));
-            Shader.SetGlobalFloat(
-                PilotVisionGlobals.TargetContourOpacity,
-                contourOpacity);
-            Shader.SetGlobalFloat(
-                PilotVisionGlobals.TargetMaskFlipY,
-                _targetContourMaskFlipY.Value ? 1f : 0f);
-            Shader.SetGlobalFloat(
-                PilotVisionGlobals.TargetContourSmoothing,
-                Mathf.Clamp(_targetContourSmoothing.Value, 0f, 4f));
 
             Shader.SetGlobalFloat(
                 PilotVisionGlobals.Zoom,
@@ -11982,6 +12950,7 @@ namespace SeeThroughAirframe
                 enabled = _coffinOdsEnabled != null &&
                           _coffinOdsEnabled.Value;
             }
+
             if (!enabled ||
                 _ods == null ||
                 !_sessionActive ||
@@ -12095,6 +13064,7 @@ namespace SeeThroughAirframe
                     0.25f,
                     1.5f);
             }
+
             float width = Mathf.Max(
                 1f,
                 displayRect.width *
@@ -12105,6 +13075,12 @@ namespace SeeThroughAirframe
                 displayRect.height *
                 Mathf.Clamp(_odsHeightFraction.Value, 0.35f, 0.85f) *
                 scale);
+            if (_odsCompact != null && _odsCompact.Value)
+            {
+                width *= 0.78f;
+                height *= 0.78f;
+            }
+
             width = Mathf.Min(width, Screen.width * MaxWidthScreenFraction);
             height = Mathf.Min(height, Screen.height * MaxHeightScreenFraction);
             float overlap = Mathf.Min(displayRect.width, Screen.width) *
@@ -12180,7 +13156,12 @@ namespace SeeThroughAirframe
                 }
             }
 
-            return ClampRectToScreen(new Rect(x, y, width, height));
+            return ClampRectToScreen(
+                new Rect(
+                    x,
+                    y,
+                    width,
+                    height));
         }
 
         private OdsSettings BuildOdsSettings()
@@ -12227,6 +13208,11 @@ namespace SeeThroughAirframe
                 borderColor = arCanopyPalette.Frame;
                 // Missile alert red stays semantic.
             }
+
+            bool compact = _odsCompact == null || _odsCompact.Value;
+            float fontScale = _odsFontScale.Value *
+                              (compact ? 0.82f : 1f);
+            float lineScale = compact ? 0.86f : 1f;
             return new OdsSettings
             {
                 RingColor = ringColor,
@@ -12240,8 +13226,9 @@ namespace SeeThroughAirframe
                     _odsBackgroundOpacity.Value),
                 LineThickness = Mathf.Max(
                     0.5f,
-                    _odsLineThickness.Value * Mathf.Max(0.5f, scale)),
-                FontScale = Mathf.Max(0.5f, _odsFontScale.Value),
+                    _odsLineThickness.Value *
+                    Mathf.Max(0.5f, scale) * lineScale),
+                FontScale = Mathf.Max(0.5f, fontScale),
                 CornerRadius = Mathf.Clamp01(_odsCornerRadius.Value),
                 RangeKm = Mathf.Max(2f, _odsRangeKm.Value),
                 ShowLabel = _odsShowLabel.Value,
@@ -14473,21 +15460,21 @@ namespace SeeThroughAirframe
             AddReportEntry(
                 entries,
                 "AR Canopy Target Markers",
-                _coffinTargets != null
-                    ? _coffinTargets.MarkerCount
+                _hudContacts != null
+                    ? _hudContacts.MarkerCount
                     : 0);
             AddReportEntry(
                 entries,
                 "AR Canopy Target Names",
-                _coffinTargets != null
-                    ? _coffinTargets.NameSummary
+                _hudContacts != null
+                    ? _hudContacts.NameSummary
                     : "-");
             AddReportEntry(
                 entries,
                 "AR Canopy Target Error",
-                _coffinTargets != null &&
-                !string.IsNullOrEmpty(_coffinTargets.LastError)
-                    ? _coffinTargets.LastError
+                _hudContacts != null &&
+                !string.IsNullOrEmpty(_hudContacts.LastError)
+                    ? _hudContacts.LastError
                     : "-");
             AddReportEntry(
                 entries,
@@ -14734,14 +15721,6 @@ namespace SeeThroughAirframe
                 _effectiveFeedRate);
             AddReportEntry(entries, "Feed Renders", _feedRenderCount);
 
-            if (_targetContour != null && _targetContour.Texture != null)
-            {
-                AddReportEntry(entries, "Contour RT",
-                    _targetContour.Texture.width + "x" +
-                    _targetContour.Texture.height + " " +
-                    _targetContour.Texture.format);
-            }
-
             if (_isolation != null)
             {
                 AddReportEntry(entries, "Isolation Active", _isolation.IsActive);
@@ -14751,6 +15730,14 @@ namespace SeeThroughAirframe
                     entries,
                     "Isolation Feed Hidden",
                     _isolation.FeedHiddenCount);
+                AddReportEntry(
+                    entries,
+                    "Isolation Feed Interior",
+                    _isolation.FeedHiddenInteriorCount);
+                AddReportEntry(
+                    entries,
+                    "Isolation Feed Exterior",
+                    _isolation.FeedHiddenExteriorCount);
             }
 
             if (_sensorEffects != null)
@@ -14963,6 +15950,60 @@ namespace SeeThroughAirframe
         {
             List<ReportEntry> entries = new List<ReportEntry>();
             AddReportEntry(entries, "Show Outlines", _showTargetOutlines.Value);
+            AddReportEntry(
+                entries,
+                "IR Silhouette Active",
+                _targetMask != null && _targetMask.IsActive);
+            AddReportEntry(
+                entries,
+                "IR Silhouette Units",
+                _targetMaskSilhouetteUnits.Count);
+            AddReportEntry(
+                entries,
+                "IR Silhouette Renderers",
+                _targetMask != null
+                    ? _targetMask.SilhouetteRendererCount
+                    : 0);
+            AddReportEntry(
+                entries,
+                "IR Silhouette Drawn",
+                _targetMaskSilhouetteDrawn);
+            AddReportEntry(
+                entries,
+                "IR Map Visible",
+                _targetMaskMapVisibleCount);
+            AddReportEntry(
+                entries,
+                "IR LOS Rejected",
+                _targetMaskLosRejectedCount);
+            AddReportEntry(
+                entries,
+                "IR Held Units",
+                _targetMaskHeldCount);
+            AddReportEntry(
+                entries,
+                "IR Active LOD Only",
+                _irSilhouetteActiveLod.Value);
+            AddReportEntry(
+                entries,
+                "Contour Units",
+                _targetMaskContourUnits.Count);
+            AddReportEntry(
+                entries,
+                "Contour Drawn",
+                _targetMaskContourDrawn);
+            AddReportEntry(
+                entries,
+                "IR Silhouette Buildings",
+                _irSilhouetteBuildings.Value);
+            AddReportEntry(
+                entries,
+                "IR Mask Preview",
+                _irMaskPreview.Value);
+            AddReportEntry(
+                entries,
+                "IR Mask Flip Y",
+                _irMaskFlipY.Value);
             AddReportEntry(
                 entries,
                 "HMD Crosshair Interval",
@@ -15521,8 +16562,8 @@ namespace SeeThroughAirframe
                 IsArCanopyFeedAutomatic() ? "automatic" : "manual");
             StaUi.Row(
                 "AR Canopy Targets",
-                _coffinTargets != null
-                    ? _coffinTargets.MarkerCount.ToString()
+                _hudContacts != null
+                    ? _hudContacts.MarkerCount.ToString()
                     : "0");
             StaUi.Row(
                 "AR Canopy ODS",
@@ -15547,6 +16588,32 @@ namespace SeeThroughAirframe
                     : "0");
             StaUi.EndCard();
 
+            StaUi.BeginCard("Startup SFX", "F11-only reload control");
+            StaUi.Row(
+                "Status",
+                _startupSfx != null ? _startupSfx.Status : "unavailable");
+            StaUi.Row(
+                "Loaded",
+                _startupSfx != null &&
+                !string.IsNullOrEmpty(_startupSfx.LoadedPath)
+                    ? Path.GetFileName(_startupSfx.LoadedPath)
+                    : "none");
+            StaUi.Row(
+                "Mixer",
+                _startupSfx != null
+                    ? _startupSfx.MixerGroupName
+                    : "none");
+            if (GUILayout.Button(
+                    "Reload Startup SFX",
+                    StaUi.Button,
+                    GUILayout.Width(200f)))
+            {
+                _startupSfx?.Reload();
+                _testerConsoleStatus = "Startup SFX reloaded.";
+            }
+
+            StaUi.EndCard();
+
             StaUi.BeginCard("Performance", "Sampling is always on and cheap");
             StaUi.Row("FPS", _performance != null ? _performance.Fps.ToString("0.0") : "-");
             StaUi.Row("Frame ms", _performance != null ? _performance.AverageMs.ToString("0.00") : "-");
@@ -15557,7 +16624,23 @@ namespace SeeThroughAirframe
 
             StaUi.BeginCard("Sensors");
             StaUi.Row("Targets", _outlineTracker != null ? _outlineTracker.ActiveCount.ToString() : "0");
+            StaUi.Row("Held outlines", _outlineTracker != null ? _outlineTracker.HeldCount.ToString() : "0");
+            StaUi.Row("Held contacts", _hudContacts != null ? _hudContacts.StaleCount.ToString() : "0");
             StaUi.Row("Crosshair ms", _hmdCrosshairUpdateIntervalMs.Value.ToString("0"));
+            StaUi.Row("IR fill", _targetMask != null && _targetMask.IsActive
+                ? "active"
+                : "inactive");
+            StaUi.Row("IR units", _targetMaskSilhouetteUnits.Count.ToString());
+            StaUi.Row("IR renderers", _targetMask != null
+                ? _targetMask.SilhouetteRendererCount.ToString()
+                : "0");
+            StaUi.Row("IR drawn", _targetMaskSilhouetteDrawn.ToString());
+            StaUi.Row("IR map visible", _targetMaskMapVisibleCount.ToString());
+            StaUi.Row("IR LOS rejected", _targetMaskLosRejectedCount.ToString());
+            StaUi.Row("IR held units", _targetMaskHeldCount.ToString());
+            StaUi.Row("IR active LOD", _irSilhouetteActiveLod.Value ? "on" : "off");
+            StaUi.Row("Contour units", _targetMaskContourUnits.Count.ToString());
+            StaUi.Row("Contour drawn", _targetMaskContourDrawn.ToString());
             StaUi.Row("AE", _autoExposureStatus);
             StaUi.EndCard();
 
@@ -17141,15 +18224,6 @@ namespace SeeThroughAirframe
                 StaUi.Row("FLIR RT", "unavailable");
             }
 
-            if (_targetContour != null && _targetContour.Texture != null)
-            {
-                StaUi.Row(
-                    "Contour RT",
-                    _targetContour.Texture.width + "x" +
-                    _targetContour.Texture.height + " " +
-                    _targetContour.Texture.format);
-            }
-
             if (_flirMetering != null && _flirMetering.MeterTexture != null)
             {
                 StaUi.Row(
@@ -17160,13 +18234,16 @@ namespace SeeThroughAirframe
 
             StaUi.Row("Adaptive scale", _adaptiveScale.ToString("0.000"));
             StaUi.Row("Resolution scale", _resolutionScale.ToString("0.000"));
-            StaUi.Row("Target contours", _targetContour != null && _targetContour.IsActive ? "active" : "inactive");
             StaUi.Row("FLIR gain", _flirGain.Value.ToString("0.00"));
             StaUi.Row("Fast feed path", _hmdFastFeedActive ? "active" : "inactive");
             StaUi.Row("Startup", _startupEffectActive
                 ? _activeStartupEffect + " " +
                   Mathf.Clamp01(_startupProgress).ToString("0.00")
                 : "inactive");
+            StaUi.Row("Splash", _startupSplashTexture != null
+                ? "loaded  alpha=" + _startupSplashAlpha.ToString("0.00") +
+                  "  opacity=" + _startupSplashOpacity.Value.ToString("0.00")
+                : (_startupSplashLoadAttempted ? "missing" : "idle"));
             StaUi.Row("Shaders", (_feedShader != null ? _feedShader.name : "feed missing") +
                                  " / " +
                                  (_targetMaskShader != null ? _targetMaskShader.name : "mask missing"));
@@ -17230,7 +18307,6 @@ namespace SeeThroughAirframe
                         ? _flirRig.Texture.width + "x" + _flirRig.Texture.height
                         : "none") +
                     " adaptive=" + _adaptiveScale.ToString("0.000") +
-                    " contour=" + (_targetContour != null && _targetContour.IsActive) +
                     " sensorDistortion=" + (_sensorEffects != null && _sensorEffects.DistortionActive) +
                     " deadPixels=" + (_sensorEffects != null && _sensorEffects.DeadPixelsActive);
                 _testerConsoleStatus = "Render state copied.";
@@ -17855,6 +18931,105 @@ namespace SeeThroughAirframe
             GUI.color = Color.white;
         }
 
+        private void DrawStartupSplash()
+        {
+            if (_startupSplashAlpha <= 0.001f ||
+                _startupSplashEnabled == null ||
+                !_startupSplashEnabled.Value ||
+                !_sessionActive ||
+                _targetingPodActive)
+            {
+                return;
+            }
+
+            EnsureStartupSplashTexture();
+            if (_startupSplashTexture == null)
+            {
+                return;
+            }
+
+            if (!TryGetActiveDisplayRect(out Rect displayRect, out _))
+            {
+                return;
+            }
+
+            float size = Mathf.Min(displayRect.width, displayRect.height) *
+                         Mathf.Clamp(_startupSplashScale.Value, 0.2f, 0.95f);
+            if (size < 8f)
+            {
+                return;
+            }
+
+            Rect rect = new Rect(
+                displayRect.center.x - size * 0.5f,
+                displayRect.center.y - size * 0.5f,
+                size,
+                size);
+            GUI.depth = -950;
+            GUI.color = new Color(
+                1f,
+                1f,
+                1f,
+                Mathf.Clamp01(
+                    _startupSplashAlpha *
+                    (_startupSplashOpacity != null
+                        ? _startupSplashOpacity.Value
+                        : 0.8f)));
+            GUI.DrawTexture(
+                rect,
+                _startupSplashTexture,
+                ScaleMode.ScaleToFit,
+                true);
+            GUI.color = Color.white;
+        }
+
+        private void EnsureStartupSplashTexture()
+        {
+            if (_startupSplashTexture != null ||
+                _startupSplashLoadAttempted)
+            {
+                return;
+            }
+
+            _startupSplashLoadAttempted = true;
+            try
+            {
+                string directory = Path.GetDirectoryName(
+                    Assembly.GetExecutingAssembly().Location);
+                string path = Path.Combine(directory, "Oculus.png");
+                if (!File.Exists(path))
+                {
+                    Logger.LogWarning(
+                        "Startup splash image was not found at " + path);
+                    return;
+                }
+
+                byte[] bytes = File.ReadAllBytes(path);
+                Texture2D texture = new Texture2D(
+                    2,
+                    2,
+                    TextureFormat.RGBA32,
+                    false);
+                if (!texture.LoadImage(bytes))
+                {
+                    UnityEngine.Object.Destroy(texture);
+                    Logger.LogWarning(
+                        "Startup splash image could not be decoded: " + path);
+                    return;
+                }
+
+                texture.name = "STA Startup Splash";
+                texture.filterMode = FilterMode.Bilinear;
+                texture.wrapMode = TextureWrapMode.Clamp;
+                _startupSplashTexture = texture;
+            }
+            catch (Exception exception)
+            {
+                Logger.LogWarning(
+                    "Startup splash load failed: " + exception.Message);
+            }
+        }
+
         private void OnGUI()
         {
             DrawOds();
@@ -17863,7 +19038,8 @@ namespace SeeThroughAirframe
             DrawZoomHud();
             DrawTurretTextOverlay();
             DrawAutoExposureDebug();
-            DrawArCanopyHud();
+            DrawStartupSplash();
+            DrawReferenceHud();
             DrawTesterConsole();
             _crosshairEditor?.OnGUI();
             _settingsWindow?.OnGUI();
@@ -17982,6 +19158,12 @@ namespace SeeThroughAirframe
                 _pixelFontAtlas = null;
             }
 
+            if (_startupSplashTexture != null)
+            {
+                UnityEngine.Object.Destroy(_startupSplashTexture);
+                _startupSplashTexture = null;
+            }
+
             if (_limitsWarningTexture != null)
             {
                 UnityEngine.Object.Destroy(_limitsWarningTexture);
@@ -18000,16 +19182,10 @@ namespace SeeThroughAirframe
                 _limitsWarningRightTexture = null;
             }
 
-            if (_targetContour != null)
+            if (_targetMask != null)
             {
-                _targetContour.Dispose();
-                _targetContour = null;
-            }
-
-            if (_irSilhouetteMask != null)
-            {
-                _irSilhouetteMask.Dispose();
-                _irSilhouetteMask = null;
+                _targetMask.Dispose();
+                _targetMask = null;
             }
 
             if (_feedQuad != null)
@@ -18048,7 +19224,27 @@ namespace SeeThroughAirframe
                 _coffinHud = null;
             }
 
-            _coffinTargets = null;
+            if (_referenceHud != null)
+            {
+                _referenceHud.Dispose();
+                _referenceHud = null;
+            }
+
+            if (_referenceHudSuppression != null)
+            {
+                _referenceHudSuppression.Dispose();
+                _referenceHudSuppression = null;
+            }
+
+            if (_startupSfx != null)
+            {
+                _startupSfx.Dispose();
+                _startupSfx = null;
+            }
+
+            _hudMarkerAlpha?.Restore();
+            _hudMarkerAlpha = null;
+            _hudContacts = null;
             _coffinHitmarkers = null;
             _coffinNotches = null;
 

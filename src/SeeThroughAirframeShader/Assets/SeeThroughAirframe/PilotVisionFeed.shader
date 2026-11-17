@@ -105,6 +105,11 @@ Shader "SeeThroughAirframe/PilotVisionFeed"
             float _PilotVisionTargetContourThickness;
             float _PilotVisionTargetContourOpacity;
             float _PilotVisionTargetMaskFlipY;
+            float _PilotVisionTargetMaskActive;
+            float _PilotVisionTargetMaskFillOpacity;
+            float _PilotVisionTargetMaskOutlineOpacity;
+            float _PilotVisionTargetMaskOutlineThickness;
+            float _PilotVisionTargetMaskDebug;
             float _PilotVisionTargetContourSmoothing;
             sampler2D _PilotVisionTargetMask;
             sampler2D _PilotVisionIrMask;
@@ -113,6 +118,7 @@ Shader "SeeThroughAirframe/PilotVisionFeed"
             float _PilotVisionIrMaskFlipY;
             float _PilotVisionIrMaskFeather;
             float _PilotVisionIrMaskGlow;
+            float _PilotVisionIrMaskDebug;
             float _PilotVisionZoom;
             float _PilotVisionVisionMode;
             float _PilotVisionLightAmpBloom;
@@ -2298,6 +2304,51 @@ Shader "SeeThroughAirframe/PilotVisionFeed"
                        max(saturate(_PilotVisionIrMaskGlow), 0.85);
             }
 
+            void PilotVisionTargetFill(
+                float2 uv,
+                out float fill,
+                out float outline)
+            {
+                fill = 0.0;
+                outline = 0.0;
+                if (_PilotVisionTargetMaskActive < 0.5)
+                {
+                    return;
+                }
+
+                float2 maskUV = uv;
+                if (_PilotVisionTargetMaskFlipY > 0.5)
+                {
+                    maskUV.y = 1.0 - maskUV.y;
+                }
+
+                float2 texel = 1.0 / max(
+                    _PilotVisionFeedSize.xy,
+                    float2(1.0, 1.0));
+                float centerR = tex2D(
+                    _PilotVisionTargetMask,
+                    maskUV).r;
+                float centerG = tex2D(
+                    _PilotVisionTargetMask,
+                    maskUV).g;
+                fill = smoothstep(0.45, 0.55, centerR);
+
+                float thickness = max(
+                    _PilotVisionTargetMaskOutlineThickness,
+                    1.0);
+                float2 offset = texel * thickness;
+                float ring = 0.0;
+                ring = max(ring, tex2D(_PilotVisionTargetMask, maskUV + float2(offset.x, 0.0)).g);
+                ring = max(ring, tex2D(_PilotVisionTargetMask, maskUV - float2(offset.x, 0.0)).g);
+                ring = max(ring, tex2D(_PilotVisionTargetMask, maskUV + float2(0.0, offset.y)).g);
+                ring = max(ring, tex2D(_PilotVisionTargetMask, maskUV - float2(0.0, offset.y)).g);
+                ring = max(ring, tex2D(_PilotVisionTargetMask, maskUV + offset).g);
+                ring = max(ring, tex2D(_PilotVisionTargetMask, maskUV - offset).g);
+                ring = max(ring, tex2D(_PilotVisionTargetMask, maskUV + float2(offset.x, -offset.y)).g);
+                ring = max(ring, tex2D(_PilotVisionTargetMask, maskUV + float2(-offset.x, offset.y)).g);
+                outline = saturate(ring - centerG);
+            }
+
             fixed4 Frag(Varyings input) : SV_Target
             {
                 float2 uv = input.uv;
@@ -2397,29 +2448,52 @@ Shader "SeeThroughAirframe/PilotVisionFeed"
                             saturate(_PilotVisionPolarity));
                     }
 
-                    if (_PilotVisionIrMaskActive > 0.5)
+                    float fastTargetFill;
+                    float fastTargetOutline;
+                    PilotVisionTargetFill(
+                        fastRawFeedUV,
+                        fastTargetFill,
+                        fastTargetOutline);
+                    if (fastTargetFill > 0.0001)
                     {
-                        float irCore;
-                        float irEdge;
-                        PilotVisionIrSilhouette(
-                            fastRawFeedUV,
-                            irCore,
-                            irEdge);
-                        float3 irHot = lerp(
+                        float3 silhouetteColor = lerp(
                             float3(1.0, 1.0, 1.0),
                             float3(0.0, 0.0, 0.0),
                             saturate(_PilotVisionPolarity));
-                        float3 irRim = 1.0 - irHot;
-                        float irOpacity =
-                            saturate(_PilotVisionIrMaskOpacity);
                         fastPalette = lerp(
                             fastPalette,
-                            irHot,
-                            irCore * irOpacity);
+                            silhouetteColor,
+                            fastTargetFill *
+                            saturate(_PilotVisionTargetMaskFillOpacity));
+                    }
+                    if (fastTargetOutline > 0.0001)
+                    {
                         fastPalette = lerp(
                             fastPalette,
-                            irRim,
-                            irEdge * irOpacity);
+                            _PilotVisionTargetContourColor.rgb,
+                            fastTargetOutline *
+                            saturate(_PilotVisionTargetMaskOutlineOpacity));
+                    }
+                    if (_PilotVisionTargetMaskDebug > 0.5)
+                    {
+                        float2 debugMask = tex2D(
+                            _PilotVisionTargetMask,
+                            fastRawFeedUV).rg;
+                        fastPalette = lerp(
+                            fastPalette,
+                            float3(debugMask.r, debugMask.g, 0.0),
+                            0.9);
+                    }
+
+                    if (_PilotVisionIrMaskDebug > 0.5)
+                    {
+                        float2 debugMask = tex2D(
+                            _PilotVisionIrMask,
+                            fastRawFeedUV).rg;
+                        fastPalette = lerp(
+                            fastPalette,
+                            float3(debugMask.r, debugMask.g, 0.0),
+                            0.9);
                     }
                     float fastDeadPixel = PilotVisionSensorDeadPixel(
                         fastRawFeedUV) *
@@ -2646,29 +2720,52 @@ Shader "SeeThroughAirframe/PilotVisionFeed"
                             saturate(_PilotVisionPolarity));
                     }
 
-                    if (_PilotVisionIrMaskActive > 0.5)
+                    float targetFill;
+                    float targetOutline;
+                    PilotVisionTargetFill(
+                        rawFeedUV,
+                        targetFill,
+                        targetOutline);
+                    if (targetFill > 0.0001)
                     {
-                        float irCore;
-                        float irEdge;
-                        PilotVisionIrSilhouette(
-                            rawFeedUV,
-                            irCore,
-                            irEdge);
-                        float3 irHot = lerp(
+                        float3 silhouetteColor = lerp(
                             float3(1.0, 1.0, 1.0),
                             float3(0.0, 0.0, 0.0),
                             saturate(_PilotVisionPolarity));
-                        float3 irRim = 1.0 - irHot;
-                        float irOpacity =
-                            saturate(_PilotVisionIrMaskOpacity);
                         palette = lerp(
                             palette,
-                            irHot,
-                            irCore * irOpacity);
+                            silhouetteColor,
+                            targetFill *
+                            saturate(_PilotVisionTargetMaskFillOpacity));
+                    }
+                    if (targetOutline > 0.0001)
+                    {
                         palette = lerp(
                             palette,
-                            irRim,
-                            irEdge * irOpacity);
+                            _PilotVisionTargetContourColor.rgb,
+                            targetOutline *
+                            saturate(_PilotVisionTargetMaskOutlineOpacity));
+                    }
+                    if (_PilotVisionTargetMaskDebug > 0.5)
+                    {
+                        float2 debugMask = tex2D(
+                            _PilotVisionTargetMask,
+                            rawFeedUV).rg;
+                        palette = lerp(
+                            palette,
+                            float3(debugMask.r, debugMask.g, 0.0),
+                            0.9);
+                    }
+
+                    if (_PilotVisionIrMaskDebug > 0.5)
+                    {
+                        float2 debugMask = tex2D(
+                            _PilotVisionIrMask,
+                            rawFeedUV).rg;
+                        palette = lerp(
+                            palette,
+                            float3(debugMask.r, debugMask.g, 0.0),
+                            0.9);
                     }
 
                     float deadPixel = PilotVisionSensorDeadPixel(
@@ -2775,16 +2872,6 @@ Shader "SeeThroughAirframe/PilotVisionFeed"
 
                 float3 outRgb = feedColor * feedAlpha;
                 float outAlpha = feedAlpha;
-
-                float contour = PilotVisionTargetContour(rawFeedUV) * windowMask;
-                if (contour > 0.0001)
-                {
-                    PilotVisionComposite(
-                        outRgb,
-                        outAlpha,
-                        contour,
-                        _PilotVisionTargetContourColor.rgb);
-                }
 
                 float3 markerColor = _PilotVisionTargetColor.rgb;
                 if (customWeight > 0.0001)

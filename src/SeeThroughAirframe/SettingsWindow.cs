@@ -33,12 +33,11 @@ namespace SeeThroughAirframe
         {
             new[]
             {
-                "General", "Vision", "FLIR", "Startup", "Colors", "HMD",
-                "AR Canopy",
+                "General", "HMD", "Vision", "FLIR", "Startup", "Colors",
             },
             new[] { "Targets", "Targeting Pod", "Onboard Defense", "Turret", "Zoom" },
             new[] { "Controls", "Editor" },
-            new[] { "Advanced", "Guide" }
+            new[] { "Advanced", "AR Canopy", "Guide" }
         };
 
         private static readonly string[] TabGroupNames =
@@ -228,6 +227,7 @@ namespace SeeThroughAirframe
                 "Targets/Contour Mask Flip Y",
                 "Targets/Contour Smoothing",
                 "Targets/Keep Previous Contours",
+                "Advanced/Startup Replay 6.5 Migrated",
                 "Targets/Max Contour Targets",
                 "Startup/Aircraft Overrides",
                 "Zoom/Aircraft Overrides",
@@ -310,6 +310,7 @@ namespace SeeThroughAirframe
                 "AR Canopy/Show Target Range",
                 "AR Canopy/Show Target Type",
                 "AR Canopy/Show LOCKED Label",
+                "AR Canopy/Gun Sight Mode",
                 "AR Canopy/Target Label Scale",
                 "AR Canopy/Show Hitmarker",
                 "AR Canopy/Hitmarker Color",
@@ -354,6 +355,12 @@ namespace SeeThroughAirframe
         private readonly Func<string> _getVisionStatus;
         private readonly Action<string> _recordTesterLog;
         private readonly Action _replayStartup;
+        public ConfigEntry<string> StartupSfxPathEntry { get; set; }
+        public Action TestStartupSfx { get; set; }
+        public Action RefreshStartupSfxFiles { get; set; }
+        public Func<IList<string>> StartupSfxFiles { get; set; }
+        public Func<string> StartupSfxStatus { get; set; }
+        private Vector2 _startupSfxScroll;
         private readonly Action _applyDayPreset;
         private readonly Action _applyNightPreset;
         private readonly Action _captureDayPreset;
@@ -405,6 +412,10 @@ namespace SeeThroughAirframe
         private ConfigEntryBase _openEnum;
         private ConfigEntryBase _bindingShortcutEntry;
         private ConfigEntryBase _expandedColorEntry;
+
+        public ConfigEntry<MenuMode> MenuModeEntry { get; set; }
+        private MenuMode CurrentMenuMode =>
+            MenuModeEntry != null ? MenuModeEntry.Value : MenuMode.Simple;
 
         private string _aircraftPicker;
         private string _selectedAircraft = string.Empty;
@@ -893,15 +904,7 @@ namespace SeeThroughAirframe
                     "F1 opens Crosshair Settings, Settings, and Vision Mode."),
                 _smallStyle);
             GUILayout.FlexibleSpace();
-            GUILayout.Label(
-                _hotas != null &&
-                (_hotas.IsCapturing || _hotas.HasPendingBinding)
-                    ? (_hotas.HasPendingBinding
-                        ? "HOTAS captured: "
-                        : "HOTAS capture: ") + _hotas.CapturingLabel
-                    : string.Empty,
-                _smallStyle,
-                GUILayout.Width(240f));
+            DrawMenuModeSwitch();
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
@@ -933,7 +936,19 @@ namespace SeeThroughAirframe
 
             GUILayout.BeginHorizontal();
             GUILayout.BeginVertical(GUILayout.Width(182f));
-            DrawTabSidebar();
+            bool simpleMode = IsSimpleMode();
+            if (simpleMode &&
+                Array.IndexOf(SimpleTabs, _tab) < 0)
+            {
+                _tab = "Home";
+            }
+            else if (!simpleMode &&
+                     Array.IndexOf(Tabs, _tab) < 0)
+            {
+                _tab = "General";
+            }
+
+            DrawTabSidebar(simpleMode);
             GUILayout.EndVertical();
             GUILayout.Space(8f);
             GUILayout.BeginVertical(GUILayout.ExpandWidth(true));
@@ -949,6 +964,10 @@ namespace SeeThroughAirframe
             if (!string.IsNullOrEmpty(_search))
             {
                 DrawSearchResults();
+            }
+            else if (simpleMode)
+            {
+                DrawSimplePage(_tab);
             }
             else
             {
@@ -997,16 +1016,22 @@ namespace SeeThroughAirframe
             return contents;
         }
 
-        private void DrawTabSidebar()
+        private void DrawTabSidebar(bool simpleMode)
         {
+            string[][] groups = simpleMode
+                ? SimpleTabGroups
+                : TabGroups;
+            string[] groupNames = simpleMode
+                ? SimpleTabGroupNames
+                : TabGroupNames;
             for (int groupIndex = 0;
-                 groupIndex < TabGroups.Length;
+                 groupIndex < groups.Length;
                  groupIndex++)
             {
                 GUILayout.Label(
-                    TabGroupNames[groupIndex],
+                    groupNames[groupIndex],
                     StaUi.SidebarGroup);
-                string[] tabs = TabGroups[groupIndex];
+                string[] tabs = groups[groupIndex];
                 for (int i = 0; i < tabs.Length; i++)
                 {
                     string tab = tabs[i];
@@ -1014,7 +1039,7 @@ namespace SeeThroughAirframe
                         ? StaUi.SidebarActive
                         : StaUi.Sidebar;
                     if (GUILayout.Button(
-                            new GUIContent(tab, TabTip(tab)),
+                            new GUIContent(tab, simpleMode ? tab : TabTip(tab)),
                             style,
                             GUILayout.Height(24f)))
                     {
@@ -1059,14 +1084,13 @@ namespace SeeThroughAirframe
 
                 case "AR Canopy":
                     GUILayout.Label(
-                        "AR Canopy overlays the normal vision feed on the rendered canopy while " +
-                        "you are in the local cockpit. Enable AR Canopy is off by default; " +
-                        "Overlay AR Canopy HUD is a separate, additive toggle and is also off by " +
-                        "default. The cockpit and normal game HUD stay visible and unmodified. " +
-                        "Normal Off/FLIR/CCTV/Light Amp controls the feed. AR Canopy is inactive " +
-                        "while the targeting pod is active. Detailed marker shapes/colors, " +
-                        "hitmarkers, and the gun sight are on F8 > AR Canopy. No flight model, " +
-                        "G limit, blackout, damage, or physics behavior is changed.",
+                        "Optional AR Canopy overlay. The HMD is the primary overlay for " +
+                        "this mod. Enable AR Canopy is off by default; when enabled, the " +
+                        "Reference HUD is available as an option under Canopy HUD. The " +
+                        "normal game HUD stays visible unless Reference HUD Enabled is on. " +
+                        "AR Canopy is inactive while the targeting pod is active. Marker " +
+                        "shapes/colors and the gun sight are on F8 > Markers and Gun Sight. " +
+                        "No flight model, G limit, blackout, damage, or physics behavior is changed.",
                         _smallStyle);
                     GUILayout.Space(6f);
                     break;
@@ -1613,6 +1637,96 @@ namespace SeeThroughAirframe
             GUILayout.Label(
                 "Use Replay Startup Now to preview duration, curve, pixel scale, and the new reveal styles without restarting the game.",
                 _smallStyle);
+
+            GUILayout.Space(8f);
+            GUILayout.Label("Startup SFX", _sectionStyle);
+            GUILayout.Label(
+                "Place OGG, WAV, or MP3 files in the startupSFX folder. " +
+                "Only relative filenames are accepted. Off by default. " +
+                "The Interface mixer volume applies.",
+                _smallStyle);
+            if (GUILayout.Button(
+                    new GUIContent(
+                        "Open startupSFX Folder",
+                        "Open the startupSFX folder."),
+                    GUILayout.Width(180f)))
+            {
+                try
+                {
+                    Directory.CreateDirectory(
+                        StartupSfxPlayer.SoundRoot);
+                    Application.OpenURL(
+                        new Uri(
+                            StartupSfxPlayer.SoundRoot).AbsoluteUri);
+                }
+                catch (Exception exception)
+                {
+                    ShowStatus(
+                        "Could not open startupSFX: " +
+                        exception.Message);
+                }
+            }
+
+            IList<string> files = StartupSfxFiles != null
+                ? StartupSfxFiles()
+                : null;
+            if (files != null && files.Count > 0)
+            {
+                _startupSfxScroll = GUILayout.BeginScrollView(
+                    _startupSfxScroll,
+                    GUILayout.Height(86f),
+                    GUILayout.Width(380f));
+                for (int i = 0; i < files.Count; i++)
+                {
+                    string file = files[i];
+                    if (GUILayout.Button(
+                            file,
+                            GUILayout.Width(360f)))
+                    {
+                        if (StartupSfxPathEntry != null)
+                        {
+                            StartupSfxPathEntry.Value = file;
+                        }
+
+                        ShowStatus("Selected startup SFX: " + file);
+                    }
+                }
+
+                GUILayout.EndScrollView();
+            }
+            else
+            {
+                GUILayout.Label("No supported audio files found.", _smallStyle);
+            }
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button(
+                    new GUIContent(
+                        "Test Startup SFX",
+                        "Play the selected startup sound once."),
+                    GUILayout.Width(180f)))
+            {
+                TestStartupSfx?.Invoke();
+            }
+
+            if (GUILayout.Button(
+                    new GUIContent(
+                        "Refresh List",
+                        "Rescan the startupSFX folder."),
+                    GUILayout.Width(110f)))
+            {
+                RefreshStartupSfxFiles?.Invoke();
+            }
+
+            GUILayout.EndHorizontal();
+
+            if (StartupSfxStatus != null)
+            {
+                GUILayout.Label(
+                    "Status: " + StartupSfxStatus(),
+                    _smallStyle);
+            }
+
             GUILayout.Space(4f);
         }
 
@@ -1726,9 +1840,11 @@ namespace SeeThroughAirframe
                 " - Feature Guide",
                 _sectionStyle);
             GUILayout.Label(
-                "F10 is the primary settings UI. F1 now provides quick actions only: " +
-                "Crosshair Settings, Settings, and Vision Mode. Use Search in F10 to find " +
-                "any setting by name or description.",
+                "F10 opens in Simple mode by default. Simple mode shows curated " +
+                "Home, HMD FLIR, Vision, Targets, Controls, and Help pages. Press the " +
+                "Advanced button in the header to reveal the full detailed catalog. " +
+                "Search works in both modes and labels results BASIC or ADVANCED. F1 " +
+                "provides quick actions: Crosshair Settings, Settings, and Vision Mode.",
                 _guideStyle,
                 GUILayout.Width(Mathf.Max(500f, _layoutWidth - 70f)));
 
@@ -1737,13 +1853,11 @@ namespace SeeThroughAirframe
             DrawGuideSection(
                 "Quick start",
                 "1. Press F9 to cycle Off, FLIR, CCTV, and Light Amp.\n" +
-                "2. Press F10 to open this window; select the Vision tab for mode settings.\n" +
-                "3. For FLIR, enable Auto Exposure and tune the Brightness Target for the image you want.\n" +
-                "4. Tune FLIR Intensity, Gain, Contrast, Brightness, Gamma, and Black Level for the look you want.\n" +
-                "5. Use Auto Exposure Gain and Exposure Compensation as manual brightness trims after auto exposure.\n" +
-                "6. Bind actions in the Controls tab; CCTV and Light Amp have direct keys there.\n" +
-                "7. Press F8 for the crosshair/contour editor; F7 reloads the configured PNG marker.\n" +
-                "8. Press F1 for the quick-action menu; F11 opens the Debug Center.");
+                "2. Press F10 and use the Home page to apply an HMD preset.\n" +
+                "3. Use the Simple HMD FLIR, Vision, and Targets pages for common settings.\n" +
+                "4. Press Advanced for detailed FLIR, HMD, performance, and AR Canopy options.\n" +
+                "5. Press F8 for the Crosshair Editor, Gun Sight, TGP, and Presets.\n" +
+                "6. Press F1 for the quick-action menu; F11 opens the Debug Center.");
 
             DrawGuideSection(
                 "F10 window controls",
@@ -1814,9 +1928,16 @@ namespace SeeThroughAirframe
                 "prevents the BHOT image from railing at maximum gain. The AE trace records raw/trimmed " +
                 "luma, sky fraction, effective trim, scene/sky target mode, EV clamp state, pre/post-polarity " +
                 "signal, target, EV, gains, exposure, and samples.\n\n" +
-                "IR Silhouette draws polarity-colored fills and rims on aircraft, ground vehicles, " +
-                "and ships. White Hot uses a white body with a dark rim; Black Hot inverts both. " +
-                "Enable, Opacity, Feather, Edge Glow, and Max Range are under FLIR > IR Silhouette.");
+                "IR Silhouette fills the target mesh with the FLIR polarity color, using a full-resolution " +
+                "mask with minimal edge feathering. White Hot fills white; Black Hot fills black. " +
+                "Target Contour draws a 1-4 pixel outline around the contour target mesh. " +
+                "IR Silhouette Scope and Target Contour Scope select SelectedTarget, TargetList, or AllKnown. " +
+                "Only map-visible/spotted units receive fills, and Target Mask Require Line Of Sight hides " +
+                "targets blocked by terrain or objects. IR Silhouette Active LOD Only stops zoom-time LOD " +
+                "ghosting while culled targets still fall back to all renderers. " +
+                "IR Silhouette Buildings includes buildings; Max Range limits the fill. " +
+                "Target Contour Thickness, Opacity, and Color control the outline. " +
+                "Target Mask Preview shows the raw coverage mask; IR Mask Flip Y corrects vertical mirroring.");
 
             DrawGuideSection(
                 "Startup",
@@ -1839,9 +1960,18 @@ namespace SeeThroughAirframe
                 "MosaicDissolve, SpiralReveal, ScanSweep, and BlockWipe were removed; existing configs migrate " +
                 "to BlindsStatic, FadeAndPixel, ScanlinePixel, and FadeAndPixel. Startup Line Thickness/Brightness " +
                 "control the Scanline, Iris ring, and CRT beam glow. Replay Startup Now previews the selected effect " +
-                "on the active feed; if FLIR is off, it runs on the next entry. Replay Mode controls whether the " +
-                "effect plays on every FLIR entry or only the first entry per aircraft. Startup State forces Off, " +
-                "FLIR, or the saved state at load.\n\n" +
+                "on the active feed; if FLIR is off, it runs on the next entry. Replay Mode defaults to " +
+                "FirstEntryOnly; EveryEntry replays on explicit FLIR entries but never on L camera-view changes " +
+                "or AR Canopy toggles. Startup State forces Off, " +
+                "FLIR, or the saved state at load. Show Startup Splash draws Oculus.png over the HMD while the " +
+                "animation plays, then fades it out over Startup Splash Fade. Startup Splash Scale controls its " +
+                "size and Startup Splash Opacity controls how strongly it covers the feed. The PNG lives in the " +
+                "plugin folder next to the DLL.\n\n" +
+                "Startup SFX is optional and off by default. Place OGG, WAV, or MP3 files in " +
+                "BepInEx/plugins/SeeThroughAirframe/startupSFX and choose a relative filename. Absolute paths " +
+                "are rejected. Startup SFX Trim is multiplied by the game Interface mixer volume. " +
+                "FadeWithAnimation fades the clip with the reveal; LetClipFinish lets it play to the end. " +
+                "The F11 Debug Center has the Reload Startup SFX button.\n\n" +
                 "Per-aircraft overrides use a loaded aircraft name and override the effect, duration, pixel scale, " +
                 "and curve. Select an aircraft in the Startup tab and add/update the override. The new reveal style " +
                 "parameters remain global.\n\n" +
@@ -1902,12 +2032,10 @@ namespace SeeThroughAirframe
                 "scaling), Screen Size (fixed viewport fraction), or Hybrid (world size clamped to the " +
                 "min/max screen fractions). Target Screen Size, Target Min Screen Size, and Target Max " +
                 "Screen Size tune each mode. Target Outline Style and every contour setting live in the F8 " +
-                "crosshair editor, not here. Contour Scope controls the FLIR mask population: Off, TargetList, " +
-                "AllKnown, or SelectedTarget. CCTV / Light Amp Contour Scope controls the same modes outside FLIR " +
-                "and defaults to AllKnown. Keep Previous Contours retains locked-target history; " +
+                "crosshair editor, not here. Contour Scope controls the FLIR/HMD mask population: Off, " +
+                "TargetList, AllKnown, or SelectedTarget. Keep Previous Contours retains locked-target history; " +
                 "Max Contour Targets limits the mask. Target Contour Resolution Scale lowers the contour mask cost; 0.5 is a good performance setting. " +
-                "Contour color, thickness, opacity, smoothing, Y flip, and style are " +
-                "in the editor.\n\n" +
+                "Contour color, thickness, opacity, Y flip, and style are in the editor.\n\n" +
                 "The crosshair editor also defines custom crosshair shapes, PNG layers, presets, and contour style. " +
                 "Target Outline Style = Contour uses the true mesh silhouette; other styles use procedural markers.");
 
@@ -2089,30 +2217,34 @@ namespace SeeThroughAirframe
 
             DrawGuideSection(
                 "Editor and crosshair",
-                "F8 opens the crosshair/contour editor. It has Marker, Contour, and Presets tabs; " +
-                "the tab buttons and every control have follow-cursor tooltips.\n\n" +
-                "Marker tab: the shape list has an enable checkbox, a select button per shape, and an " +
-                "X delete button. Add shape inserts any shape. The selected shape uses a collapsible " +
-                "type picker, then Width, Height, Border Width, Corner Radius (box shapes only), Gap " +
-                "(gap-based shapes only), Dash Count (dashed shapes only), Offset X/Y, Rotation, the " +
-                "preset-level Target Scale, and Color sliders. Every field has a Reset button; Reset " +
-                "Shape Settings restores the whole shape, and Reset Color restores white. PNG shapes " +
-                "also show a path field and Reload This PNG.\n\n" +
-                "PNG import lives on the same Marker tab: Open Crosshairs Folder opens Explorer; the " +
-                "text field is the filename under the Crosshairs folder; Use PNG As Marker replaces the " +
-                "preset with one full-color PNG layer; Reload PNG reloads it; Add PNG Layer appends it " +
-                "as a composited full-color layer; Export Composed PNG writes the current composite to " +
-                "disk. Tint with target color is optional and off for new PNG imports. Pause game while " +
-                "editor is open freezes time. Apply Marker rebuilds the texture and selects the Custom " +
-                "Texture target style.\n\n" +
-                "Contour tab: the Target Outline Style grid selects procedural or contour style. " +
-                "Set Target Style: Contour selects Contour; Set Target Style: Corner Brackets returns to " +
-                "brackets. Selected Target Contour is an independent overlay for FLIR, CCTV, and Light " +
-                "Amp. FLIR Contour Scope and CCTV / Light Amp Scope control which targets are outlined; " +
-                "FLIR defaults to SelectedTarget and CCTV/Light Amp default to AllKnown. Contour Color, " +
-                "Thickness, Opacity, Mask Smoothing, Flip Contour Mask Y, " +
-                "Keep Previous Contours, and Max Contour Targets control the mask. Every control has a " +
-                "Reset button; Reset Contour Defaults restores the whole group.\n\n" +
+                "F8 opens in Simple mode on the Crosshair Editor page and Marker Builder sub-tab. " +
+                "The Crosshair Editor page contains Marker Builder, Custom PNG, Contour, and AR Canopy " +
+                "Markers sub-tabs. Simple tabs are Crosshair Editor, Gun Sight, and Presets. Advanced " +
+                "adds the TGP tab. The F8 Simple/Advanced switch is editor-local and does not change F10.\n\n" +
+                "Marker Builder: the shape list has an enable checkbox, a select button per shape, " +
+                "and an X delete button. Add shape inserts any shape. The selected shape uses a " +
+                "collapsible type picker, then Width, Height, Border Width, Corner Radius (box shapes " +
+                "only), Gap (gap-based shapes only), Dash Count (dashed shapes only), Offset X/Y, " +
+                "Rotation, the preset-level Target Scale, and Color sliders. Dot uses a single Size " +
+                "slider so it cannot grow into a large disc. Every field has a Reset button; Reset " +
+                "Shape Settings restores the whole shape, and Reset Color restores white.\n\n" +
+                "Custom PNG: Open Crosshairs Folder opens Explorer; the text field is the filename " +
+                "under the Crosshairs folder; the file list selects a PNG; Use PNG As Marker replaces " +
+                "the preset with one full-color PNG layer; Reload PNG reloads it; Add PNG Layer " +
+                "appends it as a composited full-color layer; Export Composed PNG writes the current " +
+                "composite to disk. Tint with target color is optional and off for new PNG imports. " +
+                "Pause game while editor is open freezes time. Apply Marker rebuilds the texture and " +
+                "selects the Custom Texture target style.\n\n" +
+                "Contour: Target Outline Style selects procedural or contour style. Set Target " +
+                "Style: Contour selects Contour; Set Target Style: Corner Brackets returns to " +
+                "brackets. Selected Target Contour is an independent FLIR/HMD overlay. FLIR Contour " +
+                "Scope chooses which targets are outlined. Contour Color, Thickness (1-4), Opacity, " +
+                "Flip Contour Mask Y, Keep Previous Contours, and Max Contour Targets control the " +
+                "mask. Every control has a Reset button; Reset Contour Defaults restores the whole " +
+                "group.\n\n" +
+                "AR Canopy Markers: choose the reference HUD marker shapes for enemy air, enemy " +
+                "ground, friendly air, friendly ground, and locked targets, plus size, thickness, " +
+                "gap, opacity, colors, labels, range, type, hitmarkers, and show/hide filters.\n\n" +
                 "Presets tab: enter a name, Save writes the preset, Delete removes it, Refresh rescans " +
                 "the folder, clicking a preset loads it, Apply applies it, and Close exits the editor.\n\n" +
                 "Procedural shapes include Circle, Box, Square, Rectangle, Rounded Box, Diamond, Cross, " +
@@ -2153,45 +2285,52 @@ namespace SeeThroughAirframe
 
             DrawGuideSection(
                 "AR Canopy",
-                "AR Canopy is included in the standard DX11 and Vulkan 4.9.11 packages. " +
+                "AR Canopy is included in the standard DX11 and Vulkan 6.7.0-beta.1 packages. " +
                 "It is optional, starts disabled, and is enabled from " +
                 "F10 > AR Canopy. Once enabled, it activates when you enter the local " +
                 "cockpit. There is no cockpit hotkey.\n\n" +
                 "AR Canopy overlays the normal vision feed on the rendered cockpit. The " +
-                "cockpit is always rendered. The stock game HUD remains fully visible and " +
-                "unmodified: pitch ladder, horizon, FPM, heading, weapon panel, " +
-                "countermeasure panel, chat, kill feed, warnings, and the game target " +
-                "markers all stay active. AR Canopy never hides, replaces, or recolors the " +
-                "normal HUD.\n\n" +
+                "cockpit is always rendered. When Reference HUD is disabled the stock game HUD " +
+                "remains fully visible and unmodified. When Reference HUD is enabled, the game " +
+                "flight HUD, combat markers, target info, and weapon panels are hidden while the " +
+                "canopy is active; missile warnings, damage feedback, chat, kill feed, and the " +
+                "RWR threat list stay visible.\n\n" +
                 "Normal Off/FLIR/CCTV/Light Amp controls the canopy feed. There is no " +
                 "separate AR Canopy vision selector. AR Canopy is inactive while the " +
                 "targeting pod is active, so normal TGP behavior is unchanged. It also does " +
                 "not change G limits, blackout/GLOC, the flight model, damage, or physics.\n\n" +
-                "Enable AR Canopy is the master switch and is off by default. Overlay AR " +
-                "Canopy HUD is a second, independent toggle and is also off by default. When " +
-                "it is off, only the canopy feed is added. When it is on, the custom HUD " +
-                "draws on top of the normal game HUD: circular speed and altitude gauges " +
-                "with Mach/G and RALT/VS, IAS buffet, target markers, NEZ/SHOOT, the " +
-                "optional ODS, gun sight, notch cues, and hitmarkers.\n\n" +
+                "Enable AR Canopy is the master switch and is off by default. The base game HUD " +
+                "is the default HUD. Reference HUD Enabled is an independent, opt-in toggle. " +
+                "When disabled, only the canopy feed is added and the game HUD remains untouched. " +
+                "When enabled, the base game flight HUD, combat markers, target info, and weapon " +
+                "panels are hidden while the canopy is active; warnings, chat, the kill feed, and " +
+                "the RWR threat list stay visible. The reference HUD draws canopy symbology in " +
+                "Tomcat, Viper, Hornet, Herc, Thunder, or Generic style, selected automatically " +
+                "from the aircraft name or forced globally, anchored to the cockpit boresight and " +
+                "main camera so the horizon, pitch ladder, FPM, and heading tape follow the base " +
+                "game HUD. Styles use distinct tape widths, ladders, bank scales, data blocks, and " +
+                "weapon-panel positions. Speed, altitude, vertical speed, and ranges use the base " +
+                "game UnitConverter, so Metric and Imperial match the Nuclear Option settings " +
+                "menu. Reference HUD Font selects Smooth, Pixelated, or Auto (Hornet defaults " +
+                "to Pixelated). Reference HUD Density selects Information or Declutter. Scale, " +
+                "Opacity, Color, Offset, and Pixel Scale tune the display. Reference HUD Style " +
+                "Overrides accepts token=Style pairs separated by semicolons. The weapon panel " +
+                "shows countermeasures, the selected weapon, reload state, capacitor charge, and " +
+                "an active-station strip; both the panel and strip can be disabled. Target markers " +
+                "reuse the shapes, colors, size, thickness, gap, labels, friendly, ground, and " +
+                "locking options from the F8 AR Canopy marker page. Target labels use separate " +
+                "name, type, and range lines. Pitch-ladder rungs fade with distance and the angle " +
+                "numbers are intentionally low-contrast. TTG and ETA use the selected target's " +
+                "range and closure speed. The Gun Sight page feeds the Reference HUD " +
+                "boresight and pipper; lead/trail always follows the base game gun sight " +
+                "menu option. Onboard Defense > " +
+                "ODS Compact keeps the defense ring smaller; turn it off for the original size.\n\n" +
                 "The feed surface sits just beyond the cockpit interior, depth-tested so " +
                 "the dashboard, seat, and frame occlude it. AR Canopy Feed Distance Mode = " +
                 "Automatic measures the rendered cockpit; Manual uses AR Canopy Feed " +
                 "Distance. AR Canopy Feed Overscan prevents world geometry from leaking at " +
                 "the viewport edges. AR Canopy Full-Resolution Feed renders the canopy feed " +
                 "at screen resolution.\n\n" +
-                "Detected enemy air and ground contacts, friendly units, and selected/locked " +
-                "targets use the marker styles and colors on F8 > AR Canopy. That page also " +
-                "controls the hitmarker square and the gun sight shapes, colors, connector, " +
-                "and snap distance. AR Canopy speed, altitude, and ranges follow the base " +
-                "game unit setting. When Colors > Color Preset is not Custom, AR Canopy " +
-                "HUD, gauges, ODS, NEZ, and SHOOT colors follow that preset. The NEZ tape " +
-                "reads the selected weapon's TargetRequirements and Missile.CalcRange, so " +
-                "MIN, NEZ, and MAX track the actual missile and target. Enabling AR Canopy " +
-                "replays the configured startup reveal on the feed and HUD.\n\n" +
-                "The optional ODS is a separate AR Canopy side panel. It defaults to the " +
-                "left edge, vertically centered, and only draws while Overlay AR Canopy HUD " +
-                "is enabled. The gauges reserve the real ODS rectangle plus AR Canopy ODS " +
-                "Gauge Gap.\n\n" +
                 "Leaving the cockpit, disabling AR Canopy, or activating the targeting pod " +
                 "removes the canopy overlay and restores the normal feed. Install only one " +
                 "SeeThroughAirframe build at a time because both packages use the same " +
@@ -2199,8 +2338,8 @@ namespace SeeThroughAirframe
 #if STA_VULKAN
             DrawGuideSection(
                 "Vulkan build",
-                "This is the Vulkan 4.9.11 package with full 4.9.11 feature parity and a " +
-                "heavy performance-first profile. The DX11 line is also 4.9.11. AR Canopy is " +
+                "This is the Vulkan 6.7.0-beta.1 package with full 6.7.0-beta.1 feature parity and a " +
+                "heavy performance-first profile. The DX11 line is also 6.7.0-beta.1. AR Canopy is " +
                 "included in both builds. Launch the game " +
                 "with the Steam option -force-vulkan, or use -force-d3d11 to return to Direct3D 11. " +
                 "The first Vulkan launch applies Low clarity, a 1280x736 feed, 0.4/0.65 resolution " +
@@ -2231,7 +2370,7 @@ namespace SeeThroughAirframe
                 _sectionStyle);
             GUILayout.BeginHorizontal();
             GUILayout.Label(
-                "Current test build: 4.9.11. Use F1 for quick actions, F10 for full settings, " +
+                "Current test build: 6.7.0-beta.1. Use F1 for quick actions, F10 for full settings, " +
                 "F11 for live Debug Center data, and F8 for crosshair/contour editing.",
                 _guideStyle,
                 GUILayout.Width(Mathf.Max(500f, _layoutWidth - 220f)));
@@ -2386,7 +2525,7 @@ namespace SeeThroughAirframe
         private static string BuildTesterGuideSummary()
         {
             return
-                "SEE-THROUGH AIRFRAME 4.9.11 TESTER QUICK GUIDE\n" +
+                "SEE-THROUGH AIRFRAME 6.7.0-beta.1 TESTER QUICK GUIDE\n" +
                 "F1: Crosshair Settings / Settings / Vision Mode cycle\n" +
                 "F10: full settings. F11: Debug Center. F8: crosshair editor.\n" +
                 "RESET: every F10 row and F8 shape/contour setting has a Reset button.\n" +
@@ -3579,6 +3718,22 @@ namespace SeeThroughAirframe
                 {
                     SetEntryValue(entry, value);
                     return;
+                }
+            }
+
+            ConfigEntryBase[] all = _config.GetConfigEntries();
+            if (all != null)
+            {
+                for (int i = 0; i < all.Length; i++)
+                {
+                    ConfigEntryBase entry = all[i];
+                    if (entry != null &&
+                        string.Equals(entry.Definition.Section, section, StringComparison.Ordinal) &&
+                        string.Equals(entry.Definition.Key, key, StringComparison.Ordinal))
+                    {
+                        SetEntryValue(entry, value);
+                        return;
+                    }
                 }
             }
         }

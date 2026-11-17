@@ -2,10 +2,178 @@
 
 Nuclear Option BepInEx mod that adds a helmet-projected FLIR display with angular HMD sizing, configurable cockpit see-through modes, feed-metered single-target auto exposure, visual IR glow, target outlines, a true mesh-contour renderer, a target-tracking targeting pod HUD, turret gimbal limits and plan view, and a full in-game settings and crosshair editor.
 
-**Version:** 4.9.11
+**Version:** 6.7.0-beta.1  
 **Game:** Nuclear Option 0.34.6  
 **Loader:** BepInEx 5.4.x (x64)  
 **Tested with:** Unity 2022.3.62f2 / URP 14.0.12
+
+### 6.7.0-beta.1 highlights
+
+- **Public beta:** fresh config required; stable 6.5.0 should be backed up before installing.
+- **Crosshair Editor:** F8 opens in Simple mode on the Crosshair Editor page and Marker Builder sub-tab. Apply Marker saves the preset/config and applies CustomTexture.
+- **Startup lifecycle:** startup plays once per aircraft. L view changes, cockpit re-entry, and AR Canopy toggles never replay it.
+- **Custom startup SFX:** optional OGG/WAV/MP3 audio from `startupSFX`, routed through the Interface mixer. Disabled by default.
+- **Marker dedup:** base HUD marker sprites are alpha-hidden while mod markers own the view; the base target selector stays functional.
+- **Cleanup:** removed the unused TargetContourRenderer, IrSilhouetteMaskRenderer, and selected dead paths.
+
+### 6.5.0 highlights
+
+- **Crosshair Editor landing page:** F8 now opens in Simple mode on the Crosshair Editor page and Marker Builder sub-tab, with Crosshair Editor, Gun Sight, and Presets tabs.
+- **Crosshair Editor apply:** Apply Marker is available directly on the Crosshair Editor page. It saves the preset and config, rebuilds the texture, and selects CustomTexture.
+- **Editor-local mode:** F8’s Simple/Advanced switch no longer changes the F10 settings mode.
+- **Startup plays once per aircraft:** `L` view changes, cockpit re-entry, and AR Canopy toggles no longer replay the startup animation. `EveryEntry` now means explicit FLIR entries only.
+- **Custom startup SFX:** optional OGG/WAV/MP3 startup sound from `BepInEx/plugins/SeeThroughAirframe/startupSFX`, routed through the game Interface mixer. Disabled by default.
+- **SFX controls:** F10 Startup lists supported files and provides a test button; the F11 Debug Center has the reload button.
+
+### 6.4.1 highlights
+
+- **Base target selector restored:** the mod no longer deactivates `CombatHUD.iconLayer` and no longer hides the base `targetDesignator`, target arrow, target text, or target info. The base target selection and target-list menu now work in both HMD and AR Canopy.
+- **Non-destructive marker handling:** marker de-duplication via deactivating the whole icon layer was removed. The reference HUD and feed markers no longer suppress the base targeting layer.
+
+### 6.4.0 highlights
+
+- **Base damage and weapon UI restored:** the AR Canopy reference HUD now preserves the game's `StatusDisplay` damage panel and the base weapon/countermeasure/capacitor panel. The custom station strip and custom weapon panel are removed, and the radial weapon wheel is left untouched.
+- **Tracking rebuilt:** `CoffinTargetTracker` is deleted. AR Canopy contacts now mirror the base game HUD marker list and faction tracking database, with last-known retention instead of radar-scan rebuilds.
+- **Aircraft IR fill removed:** FLIR silhouette fill now applies only to ground vehicles, ships, and optional buildings. Aircraft keep contour outlines but no silhouette fill.
+- **Gunsight SHOOT fixed:** SHOOT now appears when the lead/trail reticle is over the aircraft, not when the pipper is aligned with the boresight. Range and aim rules still follow the base game.
+- **Marker de-duplication (historical 6.4.0 note):** this early pass deactivated the base icon layer; 6.4.1 replaced that with target-selector-safe preservation. Beta 6.7 uses alpha-only hiding.
+- **F8 editor reworked:** Advanced is the first page. Marker Builder, Custom PNG, Contour, and AR Canopy Markers are Advanced sub-pages. Gun Sight, TGP, and Presets remain top-level tabs. Simple mode shows only Gun Sight and Presets.
+- **Crosshair sizing fixes:** Dot markers use a dedicated Size control and are clamped; legacy oversized dots are corrected. Gun sight boresight/pipper size and thickness are clamped for readability.
+
+### 6.3.3 highlights
+
+- **Stable tracking:** detected contacts are now held for four seconds after the last detection and drawn at their last known position instead of blinking out when a radar, EOTS, or datalink sample is missed.
+- **Stable marker slots:** previously drawn markers keep their slot at the marker cap, locked targets always keep a slot, and the screen-edge cull margin is widened so markers no longer pop in and out while manoeuvring.
+- **Stable HMD outlines:** target-outline candidates are retained across scans, and line of sight must stay blocked for 0.3 seconds before an outline hides. Observed targets always use their live position.
+- **Stable silhouettes and contours:** mask units are held for a short grace period and the last rendered mask is reused when an update momentarily produces no units, preventing single-frame fill dropouts.
+- **Tracking diagnostics:** the tester report and Sensors card now show held contact, outline, and mask-unit counts.
+
+### 6.3.2 highlights
+
+- **Animated speed/altitude tapes:** vertical tapes now scroll continuously with smoothed values instead of jumping one tick at a time; the digital boxes use the same smoothed values.
+- **Gunsight target fix:** the gun pipper, target designator, locked marker, and target data now all prefer the current weapon target list, so the pipper no longer follows a stale pod target.
+- **Base-game gating:** the gun sight only appears with a gun selected and ammo available, hides when target position is inaccurate or the aim point is invalid, uses the base 75% shoot-range rule, and shows the target cue and connector line.
+- **Zoom tracking:** target and ballistics projection are recomputed every frame, keeping the pipper attached through `=/-` zoom changes.
+- **GUN cue:** a small GUN label confirms the gunsight is active.
+
+### 6.3.1 highlights
+
+- **HMD-first menus:** the Simple focus is now the helmet-mounted FLIR display, not AR Canopy.
+- **HMD FLIR page:** Simple mode replaces the old HUD page with HMD window size, offsets, FOV, opacity, feed resolution, frame, and colors.
+- **Color presets included:** global Color Preset, one-click Green/Blue/Orange/White/Red/Custom buttons, and HMD Frame Color sit directly on the HMD FLIR page.
+- **HUD Builder removed:** the F8 HUD Builder tab, drag preview, layout system, layout config, and saved-layout handling are deleted.
+- **Streamlined F8:** Simple shows Markers, Gun Sight, and Presets. Advanced adds TGP and Advanced. No HUD Builder tab remains.
+- **AR Canopy remains optional:** the AR Canopy tab stays in Advanced, moved to the bottom group, with the Reference HUD kept as an option under Canopy HUD.
+- **Gunsight behavior:** custom boresight/pipper visuals remain, but lead/trail always follows the base Nuclear Option gun sight / lag pip setting.
+- **Presets retargeted:** Recommended, Minimal HMD, Performance, Cinematic, and visual-default presets now focus on HMD geometry and visuals.
+- **F1 cleanup:** the HUD Builder shortcut is removed; Crosshair Settings opens the Markers page.
+
+### 6.3.0 highlights
+
+- **Simple mode by default:** F10 now opens to a curated six-tab Home/HUD/Vision/Targets/Controls/Help layout instead of the full sixteen-tab catalog.
+- **Simple / Advanced switch:** one click reveals the complete detailed settings menu. Search works in both modes with BASIC/ADVANCED badges.
+- **Home dashboard:** master switches, current-state summary, and one-click Recommended, Minimal HUD, Performance, Cinematic, and visual-default presets.
+- **Presets preserve controls:** presets change only HUD, visual, and performance settings; keybinds and HOTAS assignments are never replaced.
+- **Curated Simple pages:** only the most useful AR Canopy, Reference HUD, target, pod, ODS, vision, and binding settings appear.
+- **Streamlined F8 editor:** tabs are now HUD Builder, Markers, Gun Sight, TGP, Presets, and Advanced. Simple mode hides TGP and Advanced.
+- **Merged marker and gun pages:** AR Canopy markers and gun sight each get their own focused page instead of sharing one dense editor.
+- **Advanced editor:** crosshair marker composition, PNG import, and contour masking move under Advanced.
+- **F1 quick menu:** adds a direct HUD Builder shortcut.
+
+### 6.2.0 highlights
+
+- **HUD Builder:** new F8 tab with draggable component preview, per-component enable/offset/scale/opacity, style reset, and JSON preset save/load/delete.
+- **Gunsight overhaul:** the Reference HUD now draws the boresight, lead/trail pipper, connector line, SHOOT cue, and out-of-range cue. `GameSetting` follows the base Nuclear Option lead/lag option.
+- **Live target designator:** selected/locked targets get a corner-bracket designator projected every frame through the main camera, so it tracks through `=/-` zoom changes.
+- **Target telemetry:** TTG and ETA use real range and closure speed; invalid targets show dashes.
+- **Vertical speed/altitude tapes:** heading-style rotary tapes now scroll up/down beside the speed and altitude readouts and fade at the ends.
+- **Alpha fix:** AoA is smoothed, displays one decimal place and a degree symbol, and hides when stationary on the ground.
+- **Brighter ladder:** pitch rungs are brighter with a higher minimum opacity; angle numbers remain intentionally dim.
+- **Grouped countermeasures:** IR flares, chaff, and jammer entries are grouped together with counts/charge.
+- **Streamlined weapon panel:** clearer current-weapon block, grouped countermeasures, capacitor, and numbered station strip with active highlighting.
+- **Compact ODS:** ODS defaults to a smaller, tighter panel; the original full-size ODS remains available through the Compact toggle.
+- **Distinct aircraft layouts:** Tomcat, Viper, Hornet, Herc, Thunder, and Generic use different tape widths, ladders, bank styles, element sets, data blocks, and weapon-panel positions.
+
+### 6.1.1 highlights
+
+- **Camera hotfix:** Reference HUD suppression no longer hides the game's `RadialMenu` root. The base-game radial menu was leaving `menuObject` active, which made `RadialMenuMain.IsInUse()` block cockpit mouse-look on first spawn.
+- **Base-game units:** speed, altitude, radar altitude, vertical speed, ranges, and marker ranges now use `UnitConverter`, so Metric and Imperial match the Nuclear Option settings menu exactly.
+- **Weapon panel:** new base-HUD-style panel with countermeasure icon/count, selected weapon icon/name/ammo, reload bar, capacitor bar, and an active-station selector strip.
+- **Target telemetry:** TTG and ETA now use real range and closure speed, with dashes when no valid target exists.
+- **Three-line target labels:** pixelated labels now use separate small Name, Type, and Range lines instead of one large merged string.
+- **Pitch-ladder fading:** each rung fades with distance from the horizon and screen edge; angle numbers are smaller and much lower contrast.
+- **Performance block under speed:** MODE, G, M, and A now sit under the speed box instead of the far-left screen edge.
+- **Off-boresight information:** heading, speed/altitude, data blocks, weapon panel, and target markers stay visible while looking far left or right. Attitude symbology hides cleanly instead of removing the whole HUD.
+- **Distinct aircraft layouts:** Tomcat, Viper, Hornet, Herc, Thunder, and Generic now use different tape widths, ladders, bank styles, element sets, data blocks, and weapon-panel positions.
+
+### 6.1.0 highlights
+
+- **Game-style HUD anchoring:** HUD center, pitch ladder, horizon, bank, and FPM now follow the base game `FlightHud` math using the cockpit boresight point projected through `CameraStateManager.mainCamera`, with smoothed state to remove jitter.
+- **Animated heading tape:** continuous 5-degree ticks and 10-degree labels that slide smoothly and fade at both tape edges.
+- **Real HUD geometry:** anti-aliased line rendering for the pitch ladder, horizon, bank scale, boxes, and markers instead of jagged white textures or ASCII rung strings.
+- **Base HUD replacement:** when the Reference HUD is active on the canopy, the game flight HUD, combat markers, target info, and weapon panels are hidden; warnings, chat, kill feed, and the RWR threat list stay visible and the game HUD is restored on exit.
+- **F8 target markers:** the reference HUD draws map-visible contacts with the existing F8 AR Canopy marker shapes, colors, size, thickness, gap, labels, friendly/ground filters, and lock styling.
+- **Streamlined layouts:** cleaned-up Information and Declutter modes with edge-aligned data blocks, stable speed/altitude boxes, and reduced clutter.
+- **Styles and fonts:** Tomcat, Viper, Hornet, Herc, Thunder, and Generic layouts with auto aircraft mapping plus Smooth, Pixelated, or Auto fonts.
+- **Reference HUD config:** enable, style, font, density, scale, opacity, color, offsets, pixel scale, and token=Style overrides. Off by default.
+
+### 5.0.2 highlights
+
+- **Map-visible targets only:** silhouettes no longer use the raw unit registry; only spotted tracking entries, target-list units, and active game HUD markers qualify.
+- **Line-of-sight filtering:** `Target Mask Require Line Of Sight` hides silhouettes and contours for targets blocked by terrain or objects.
+- **Active-LOD silhouettes:** `IR Silhouette Active LOD Only` stops zoom-time LOD ghosting; culled targets still fall back to all renderers.
+- **Faster LOD refresh:** target mask renderer lists rebuild every 0.2 s.
+- **Diagnostics:** F11/report show map-visible units, LOS-rejected units, and active-LOD state.
+
+### 5.0.1 highlights
+
+- **Fixed target mask overwrite:** removed the legacy target-contour block from `ApplyGlobals` that replaced the 5.0 target mask texture with `Texture2D.blackTexture` every frame.
+- **Silhouette and contour now use the 5.0 two-channel mask:** `UpdateTargetMask` is the only writer of the target mask texture and its fill/outline globals.
+- **No other visual changes:** the full-resolution mesh fill and 1–4 px outline paths remain the same.
+
+### 5.0.0 highlights
+
+- **Unified target mask rewrite:** IR silhouette fill and target contour now share one full-resolution two-channel mesh mask.
+- **Silhouette fills the mesh:** R channel coverage fills the target mesh with white in WHOT and black in BHOT, with a one-pixel edge threshold and no multi-tap feathering.
+- **Contour outlines the mesh:** G channel coverage produces a 1-4 pixel mesh outline using the configured contour color and opacity.
+- **Culled renderers included:** the mask draws target meshes even when the game has disabled them for normal rendering.
+- **Performance mode fixed:** contours are no longer disabled by the feed performance path.
+- **Scopes:** IR Silhouette Scope and Target Contour Scope select SelectedTarget, TargetList, or AllKnown independently.
+- **No HUD blob fallback:** silhouette rendering is purely mesh-based again.
+
+### 4.9.15 highlights
+
+- **IR mask draws culled renderers:** the silhouette pass no longer skips renderers disabled by game culling, so `IR drawn` can exceed zero for targets the normal camera hides.
+- **Default HUD marker units:** IR silhouette collection now includes the game CombatHUD marker list, matching the units that actually have default crosshairs.
+- **IR Silhouette Buildings:** optional building fill, off by default.
+- **IR Silhouette HUD Fill:** soft IR fills at the default unit markers, independent of the mesh mask.
+- **Diagnostics:** F11 and reports show IR drawn, HUD fill markers, buildings, and preview/flip state.
+
+### 4.9.14 highlights
+
+- **IR silhouette render fix:** mask fade materials now receive the mask view-projection matrix explicitly, and the active RenderTexture is restored after the mask command buffer. This prevents an empty or black silhouette mask on D3D11.
+- **IR mask diagnostics:** F11 and JSON reports show units, renderers, drawn renderers, active state, preview state, and flip state.
+- **IR Mask Preview:** debug view that draws the raw silhouette mask over the feed.
+- **IR Mask Flip Y:** independent flip correction for the silhouette mask.
+- **Cricket fix retained:** `cockpit_R`, WSO, headrest, and `cockpit_` objects remain classified as interior.
+- **Splash opacity retained:** default 0.8.
+
+### 4.9.13 highlights
+
+- **Cricket cockpit shell fix:** `cockpit_R`, WSO, headrest, and other `cockpit_` objects are now classified as interior. The rear cockpit panel remains opaque in the cockpit view instead of letting the FLIR feed show through it.
+- **IR silhouettes restored on targets:** the mask now merges `UnitRegistry`, target-outline candidates, the aircraft target list, and the CombatHUD target list. The local aircraft is excluded. Missing registry entries no longer disable the silhouette layer.
+- **IR diagnostics:** F11 and the log report silhouette units, renderers, active state, and mask size.
+- **Oculus splash opacity:** new `Startup Splash Opacity` setting, default 0.8, so the logo no longer dominates the display.
+- **Classification logging:** `Log Renderer Report` now prints each feed-hidden renderer's transform path and interior/exterior classification.
+
+### 4.9.12 highlights
+
+- **Own-aircraft internals removed from the feed:** cockpit shells, seats, crew, displays, controls, doors, and canopy glass are now classified as interior and excluded from the FLIR feed camera.
+- **Ejection seats no longer clip:** interior renderers stay enabled for the cockpit camera while exterior renderers are feed-only during AR Canopy.
+- **Per-camera isolation:** feed, cockpit, and normal camera states are applied separately, so render order no longer leaves seats or cockpit panels hidden.
+- **Oculus startup splash:** `Oculus.png` appears over the HMD while the FLIR startup animation plays, then fades out immediately when the animation ends.
+- **Splash settings:** `Startup > Show Startup Splash`, `Startup Splash Scale`, and `Startup Splash Fade`.
+- **Diagnostics:** isolation logs and F11 now report interior/exterior feed-hidden counts and splash state.
 
 ### 4.9.11 highlights
 

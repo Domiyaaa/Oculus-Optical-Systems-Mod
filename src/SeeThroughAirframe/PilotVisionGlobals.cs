@@ -89,6 +89,11 @@ namespace SeeThroughAirframe
         public static readonly int TargetMask = Shader.PropertyToID("_PilotVisionTargetMask");
         public static readonly int TargetMaskVP = Shader.PropertyToID("_PilotVisionTargetMaskVP");
         public static readonly int TargetMaskFlipY = Shader.PropertyToID("_PilotVisionTargetMaskFlipY");
+        public static readonly int TargetMaskActive = Shader.PropertyToID("_PilotVisionTargetMaskActive");
+        public static readonly int TargetMaskFillOpacity = Shader.PropertyToID("_PilotVisionTargetMaskFillOpacity");
+        public static readonly int TargetMaskOutlineOpacity = Shader.PropertyToID("_PilotVisionTargetMaskOutlineOpacity");
+        public static readonly int TargetMaskOutlineThickness = Shader.PropertyToID("_PilotVisionTargetMaskOutlineThickness");
+        public static readonly int TargetMaskDebug = Shader.PropertyToID("_PilotVisionTargetMaskDebug");
         public static readonly int TargetContourActive = Shader.PropertyToID("_PilotVisionTargetContourActive");
         public static readonly int TargetContourColor = Shader.PropertyToID("_PilotVisionTargetContourColor");
         public static readonly int TargetContourThickness = Shader.PropertyToID("_PilotVisionTargetContourThickness");
@@ -101,6 +106,7 @@ namespace SeeThroughAirframe
         public static readonly int IrMaskFlipY = Shader.PropertyToID("_PilotVisionIrMaskFlipY");
         public static readonly int IrMaskFeather = Shader.PropertyToID("_PilotVisionIrMaskFeather");
         public static readonly int IrMaskGlow = Shader.PropertyToID("_PilotVisionIrMaskGlow");
+        public static readonly int IrMaskDebug = Shader.PropertyToID("_PilotVisionIrMaskDebug");
 
         public static readonly int Zoom = Shader.PropertyToID("_PilotVisionZoom");
         public static readonly int VisionMode = Shader.PropertyToID("_PilotVisionVisionMode");

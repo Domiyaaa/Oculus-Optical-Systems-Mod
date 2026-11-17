@@ -4,8 +4,10 @@ param(
     [string]$Configuration = "Release",
     [ValidateSet("D3D11", "Vulkan")]
     [string]$GraphicsApi = "D3D11",
+    [string]$DistRoot = "",
     [switch]$SkipShader,
-    [switch]$Install
+    [switch]$Install,
+    [switch]$ResetConfig
 )
 
 $ErrorActionPreference = "Stop"
@@ -14,7 +16,7 @@ $sourceRoot = Split-Path $PSScriptRoot -Parent
 $repoRoot = Split-Path $sourceRoot -Parent
 $shaderProject = Join-Path $sourceRoot "SeeThroughAirframeShader"
 $isVulkan = $GraphicsApi -eq "Vulkan"
-$packageVersion = "4.9.11"
+$packageVersion = "6.7.0-beta.1"
 
 if ($isVulkan) {
     $shaderFolder = "Build-Vulkan"
@@ -31,7 +33,12 @@ if ($isVulkan) {
 $shaderBundle = Join-Path $shaderProject "$shaderFolder\seethroughairframe"
 $shaderLog = Join-Path $shaderProject $shaderLogName
 $project = Join-Path $PSScriptRoot "SeeThroughAirframe.csproj"
-$distRoot = Join-Path $repoRoot "dist"
+$distRoot = if ([string]::IsNullOrWhiteSpace($DistRoot)) {
+    Join-Path $repoRoot "dist"
+} else {
+    $DistRoot
+}
+New-Item -ItemType Directory -Force -Path $distRoot | Out-Null
 $packageDir = Join-Path $distRoot $packageName
 $pluginDir = Join-Path $packageDir "BepInEx\plugins\SeeThroughAirframe"
 $zipPath = Join-Path $distRoot ($packageName + ".zip")
@@ -122,7 +129,15 @@ Copy-Item $pluginDll (Join-Path $pluginDir "SeeThroughAirframe.dll") -Force
 Copy-Item $shaderBundle (Join-Path $pluginDir "seethroughairframe.bundle") -Force
 Copy-Item (Join-Path $PSScriptRoot "gimbal-font-atlas.png") (Join-Path $pluginDir "gimbal-font-atlas.png") -Force
 Copy-Item (Join-Path $PSScriptRoot "pod-font-atlas.png") (Join-Path $pluginDir "pod-font-atlas.png") -Force
+Copy-Item (Join-Path $PSScriptRoot "Oculus.png") (Join-Path $pluginDir "Oculus.png") -Force
 Copy-Item (Join-Path $PSScriptRoot "FONT-LICENSE.txt") (Join-Path $pluginDir "FONT-LICENSE.txt") -Force
+
+$startupSfxSource = Join-Path $PSScriptRoot "startupSFX"
+if (Test-Path $startupSfxSource) {
+    $startupSfxTarget = Join-Path $pluginDir "startupSFX"
+    New-Item -ItemType Directory -Force -Path $startupSfxTarget | Out-Null
+    Copy-Item (Join-Path $startupSfxSource "*") $startupSfxTarget -Recurse -Force
+}
 
 $readme = Get-Content (Join-Path $PSScriptRoot "README.md") -Raw -Encoding UTF8
 if ($isVulkan) {
@@ -133,7 +148,27 @@ if ($isVulkan) {
 }
 Set-Content (Join-Path $packageDir "README.md") $readme -NoNewline -Encoding UTF8
 
+if ($packageVersion -match 'beta') {
+    $betaReadme = Join-Path $PSScriptRoot "BETA-README.md"
+    $knownIssues = Join-Path $PSScriptRoot "KNOWN-ISSUES.md"
+    if (Test-Path $betaReadme) {
+        Copy-Item $betaReadme (Join-Path $packageDir "BETA-README.md") -Force
+    }
+    if (Test-Path $knownIssues) {
+        Copy-Item $knownIssues (Join-Path $packageDir "KNOWN-ISSUES.md") -Force
+    }
+}
+
 if ($Install) {
+    if ($ResetConfig) {
+        $configPath = Join-Path $GameDir "BepInEx\config\com.yaeger.seethroughairframe.cfg"
+        if (Test-Path $configPath) {
+            $backup = $configPath + ".stable." + (Get-Date -Format "yyyyMMdd-HHmmss") + ".bak"
+            Move-Item $configPath $backup -Force
+            Write-Host "Backed up config to $backup"
+        }
+    }
+
     $installDir = Join-Path $GameDir "BepInEx\plugins\SeeThroughAirframe"
     New-Item -ItemType Directory -Force -Path $installDir | Out-Null
     $obsoleteCanopyGrids = Join-Path $installDir "CanopyGrids"
@@ -145,7 +180,15 @@ if ($Install) {
     Copy-Item (Join-Path $pluginDir "seethroughairframe.bundle") $installDir -Force
     Copy-Item (Join-Path $pluginDir "gimbal-font-atlas.png") $installDir -Force
     Copy-Item (Join-Path $pluginDir "pod-font-atlas.png") $installDir -Force
+    Copy-Item (Join-Path $pluginDir "Oculus.png") $installDir -Force
     Copy-Item (Join-Path $pluginDir "FONT-LICENSE.txt") $installDir -Force
+    $installedSfx = Join-Path $pluginDir "startupSFX"
+    if (Test-Path $installedSfx) {
+        $installSfxTarget = Join-Path $installDir "startupSFX"
+        New-Item -ItemType Directory -Force -Path $installSfxTarget | Out-Null
+        Copy-Item (Join-Path $installedSfx "*") $installSfxTarget -Recurse -Force
+    }
+
     Write-Host "Installed $packageName to $installDir"
 }
 

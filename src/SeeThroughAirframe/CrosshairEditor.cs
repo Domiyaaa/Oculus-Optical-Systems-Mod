@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -132,7 +132,6 @@ namespace SeeThroughAirframe
         private readonly Action<string> _log;
         private readonly ConfigEntry<TargetOutlineStyle> _styleEntry;
         private readonly ConfigEntry<TargetContourScope> _contourScope;
-        private readonly ConfigEntry<TargetContourScope> _contourCctvScope;
         private readonly ConfigEntry<bool> _contourOverlay;
         private readonly ConfigEntry<Color> _contourColor;
         private readonly ConfigEntry<float> _contourThickness;
@@ -214,6 +213,12 @@ namespace SeeThroughAirframe
 
         public PodHudRenderer TdPreviewRenderer { get; set; }
         public Func<PodHudSettings> TdSettingsProvider { get; set; }
+        public ConfigEntry<MenuMode> MenuModeEntry { get; set; }
+
+        private bool IsSimpleMode()
+        {
+            return _editorSimpleMode;
+        }
         private readonly ConfigEntry<KeyboardShortcut> _reloadPngKey;
         private readonly ConfigEntry<string> _pngPath;
         private readonly ConfigEntry<bool> _pauseWhileEditing;
@@ -247,8 +252,11 @@ namespace SeeThroughAirframe
         private bool _shapePickerOpen;
         private Vector2 _presetScroll;
         private Vector2 _contourScroll;
+        private Vector2 _pngFileScroll;
         private int _selectedShape = -1;
         private int _tab;
+        private int _advancedF8Tab;
+        private bool _editorSimpleMode = true;
         private string _presetName = "Default";
         private string _presetStatus = string.Empty;
         private string[] _presetFiles = new string[0];
@@ -261,7 +269,6 @@ namespace SeeThroughAirframe
             Action<string> log,
             ConfigEntry<TargetOutlineStyle> styleEntry,
             ConfigEntry<TargetContourScope> contourScope,
-            ConfigEntry<TargetContourScope> contourCctvScope,
             ConfigEntry<bool> contourOverlay,
             ConfigEntry<Color> contourColor,
             ConfigEntry<float> contourThickness,
@@ -281,7 +288,6 @@ namespace SeeThroughAirframe
             _log = log;
             _styleEntry = styleEntry;
             _contourScope = contourScope;
-            _contourCctvScope = contourCctvScope;
             _contourOverlay = contourOverlay;
             _contourColor = contourColor;
             _contourThickness = contourThickness;
@@ -748,9 +754,7 @@ namespace SeeThroughAirframe
                 return;
             }
 
-            target.Mode = _coffinGunSightMode != null
-                ? _coffinGunSightMode.Value
-                : CoffinGunSightMode.GameSetting;
+            target.Mode = CoffinGunSightMode.GameSetting;
             target.BoresightShape = _coffinBoresightShape != null
                 ? _coffinBoresightShape.Value
                 : CoffinPipShape.Cross;
@@ -1010,25 +1014,80 @@ namespace SeeThroughAirframe
                 GUILayout.Width(Mathf.Max(760f, _windowRect.width - 20f)),
                 GUILayout.Height(Mathf.Max(500f, _windowRect.height - 20f)));
 
-            GUIContent[] tabs =
+            bool simpleMode = IsSimpleMode();
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Mode", _helpStyle, GUILayout.Width(42f));
+            if (GUILayout.Button(
+                    "Simple",
+                    GUILayout.Width(66f)))
             {
-                new GUIContent(
-                    "Marker",
-                    "Compose the marker from procedural shapes and PNG layers, and import PNG markers. The TGP TD Cursor Marker style uses this texture."),
-                new GUIContent(
-                    "Contour",
-                    "Configure the mesh contour mask and the Target Outline Style."),
-                new GUIContent(
-                    "Presets",
-                    "Save, load, delete, apply, and export crosshair presets."),
-                new GUIContent(
-                    "TGP TD",
-                    "Configure the targeting pod TD cursor style and scale. Marker uses the Marker tab texture.")
-            };
-            Array.Resize(ref tabs, 5);
-            tabs[4] = new GUIContent(
-                "AR Canopy",
-                "Configure AR Canopy target markers, hitmarkers, and the gun sight.");
+                _editorSimpleMode = true;
+                _tab = 0;
+                _advancedF8Tab = 0;
+            }
+
+            if (GUILayout.Button(
+                    "Advanced",
+                    GUILayout.Width(82f)))
+            {
+                _editorSimpleMode = false;
+                _tab = 0;
+                _advancedF8Tab = 0;
+            }
+
+            GUILayout.FlexibleSpace();
+            GUILayout.Label(
+                simpleMode
+                    ? "Crosshair Editor, gun sight, and presets."
+                    : "Crosshair Editor, gun sight, TGP, and presets.",
+                _helpStyle);
+            GUILayout.EndHorizontal();
+
+            GUIContent[] tabs;
+            if (simpleMode)
+            {
+                tabs = new[]
+                {
+                    new GUIContent(
+                        "Crosshair Editor",
+                        "Marker builder, custom PNG markers, contour, and AR Canopy markers."),
+                    new GUIContent(
+                        "Gun Sight",
+                        "Configure the boresight, pipper, line, and SHOOT cue. " +
+                        "Lead/trail follows the base game gun sight option."),
+                    new GUIContent(
+                        "Presets",
+                        "Save, load, delete, apply, and export crosshair presets.")
+                };
+                if (_tab > 2)
+                {
+                    _tab = 0;
+                }
+            }
+            else
+            {
+                tabs = new[]
+                {
+                    new GUIContent(
+                        "Crosshair Editor",
+                        "Marker builder, custom PNG markers, contour, and AR Canopy markers."),
+                    new GUIContent(
+                        "Gun Sight",
+                        "Configure the boresight, pipper, line, and SHOOT cue. " +
+                        "Lead/trail follows the base game gun sight option."),
+                    new GUIContent(
+                        "TGP",
+                        "Configure the targeting pod TD cursor style and scale."),
+                    new GUIContent(
+                        "Presets",
+                        "Save, load, delete, apply, and export crosshair presets.")
+                };
+                if (_tab > 3)
+                {
+                    _tab = 0;
+                }
+            }
+
             _tab = GUILayout.SelectionGrid(
                 _tab,
                 tabs,
@@ -1038,28 +1097,40 @@ namespace SeeThroughAirframe
 
             GUILayout.BeginHorizontal();
 
-            if (_tab == 1)
+            if (_tab == 0)
             {
                 GUILayout.BeginVertical(GUILayout.Width(360f));
-                DrawContourSettings();
+                DrawCrosshairEditorPage();
                 GUILayout.EndVertical();
 
                 GUILayout.BeginVertical();
-                DrawPreview();
-                DrawContourActions();
+                if (_advancedF8Tab == 3)
+                {
+                    DrawCoffinPreview();
+                }
+                else
+                {
+                    DrawPreview();
+                }
+
+                if (_advancedF8Tab == 2)
+                {
+                    DrawContourActions();
+                }
+
                 GUILayout.EndVertical();
             }
-            else if (_tab == 2)
+            else if (_tab == 1)
             {
-                GUILayout.BeginVertical(GUILayout.Width(400f));
-                DrawPresetControls();
+                GUILayout.BeginVertical(GUILayout.Width(390f));
+                DrawCoffinSettings(1);
                 GUILayout.EndVertical();
 
                 GUILayout.BeginVertical();
-                DrawPreview();
+                DrawCoffinPreview();
                 GUILayout.EndVertical();
             }
-            else if (_tab == 3)
+            else if (!simpleMode && _tab == 2)
             {
                 GUILayout.BeginVertical(GUILayout.Width(400f));
                 DrawTdCursorSettings();
@@ -1069,27 +1140,14 @@ namespace SeeThroughAirframe
                 DrawTdPreview();
                 GUILayout.EndVertical();
             }
-            else if (_tab == 4)
-            {
-                GUILayout.BeginVertical(GUILayout.Width(390f));
-                DrawCoffinSettings();
-                GUILayout.EndVertical();
-
-                GUILayout.BeginVertical();
-                DrawCoffinPreview();
-                GUILayout.EndVertical();
-            }
             else
             {
-                GUILayout.BeginVertical(GUILayout.Width(330f));
-                DrawShapeList();
-                DrawSelectedShape();
+                GUILayout.BeginVertical(GUILayout.Width(400f));
+                DrawPresetControls();
                 GUILayout.EndVertical();
 
                 GUILayout.BeginVertical();
                 DrawPreview();
-                DrawPngControls();
-                DrawGlobalSettings();
                 GUILayout.EndVertical();
             }
 
@@ -1357,9 +1415,68 @@ namespace SeeThroughAirframe
             }
         }
 
-        private void DrawCoffinSettings()
+        private void DrawCrosshairEditorPage()
         {
-            GUILayout.Label("AR Canopy editor");
+            GUILayout.Label("Crosshair Editor");
+            GUILayout.Label(
+                "Marker composition, custom PNG markers, contour masking, " +
+                "and AR Canopy marker styling live here.",
+                _helpStyle,
+                GUILayout.Width(340f));
+            if (GUILayout.Button(new GUIContent(
+                    "Apply Marker",
+                    "Save the current preset, rebuild the marker texture, " +
+                    "and set Target Outline Style to Custom Texture."),
+                    GUILayout.Width(340f)))
+            {
+                ApplyMarker();
+            }
+
+            if (!string.IsNullOrEmpty(_presetStatus))
+            {
+                GUILayout.Label(_presetStatus, _helpStyle);
+            }
+
+            int selected = GUILayout.SelectionGrid(
+                _advancedF8Tab,
+                new[]
+                {
+                    "Marker Builder",
+                    "Custom PNG",
+                    "Contour",
+                    "AR Canopy Markers"
+                },
+                2,
+                GUILayout.Width(340f));
+            if (selected != _advancedF8Tab)
+            {
+                _advancedF8Tab = selected;
+            }
+
+            if (_advancedF8Tab == 0)
+            {
+                DrawShapeList();
+                DrawSelectedShape();
+            }
+            else if (_advancedF8Tab == 1)
+            {
+                DrawPngControls();
+                DrawGlobalSettings();
+            }
+            else if (_advancedF8Tab == 2)
+            {
+                DrawContourSettings();
+            }
+            else
+            {
+                DrawCoffinSettings(0);
+            }
+        }
+
+        private void DrawCoffinSettings(int forcedTab = -1)
+        {
+            GUILayout.Label(
+                forcedTab == 1 ? "Gun Sight" : "Target Markers");
             string unitLabel = PlayerSettings.unitSystem ==
                                PlayerSettings.UnitSystem.Imperial
                 ? "Units: Match Game - Imperial (kt, ft, NM)"
@@ -1374,15 +1491,27 @@ namespace SeeThroughAirframe
                 unitLabel + "   |   " + colorLabel,
                 _helpStyle,
                 GUILayout.Width(370f));
-            int selectedTab = GUILayout.SelectionGrid(
-                _coffinF8Tab,
-                new[] { "Markers", "Gun Sight" },
-                2,
-                GUILayout.Width(370f));
-            if (selectedTab != _coffinF8Tab)
+            if (forcedTab >= 0)
             {
-                _coffinF8Tab = selectedTab;
-                _coffinScroll = Vector2.zero;
+                if (_coffinF8Tab != forcedTab)
+                {
+                    _coffinScroll = Vector2.zero;
+                }
+
+                _coffinF8Tab = forcedTab;
+            }
+            else
+            {
+                int selectedTab = GUILayout.SelectionGrid(
+                    _coffinF8Tab,
+                    new[] { "Markers", "Gun Sight" },
+                    2,
+                    GUILayout.Width(370f));
+                if (selectedTab != _coffinF8Tab)
+                {
+                    _coffinF8Tab = selectedTab;
+                    _coffinScroll = Vector2.zero;
+                }
             }
 
             _coffinScroll = GUILayout.BeginScrollView(
@@ -1517,7 +1646,11 @@ namespace SeeThroughAirframe
             {
             GUILayout.Space(8f);
             GUILayout.Label("Gun Sight");
-            DrawCoffinGunMode(_coffinGunSightMode);
+            GUILayout.Label(
+                "Lead/trail behavior follows the Nuclear Option gun sight / lag pip " +
+                "menu option. Custom shapes and colors below affect only the drawing.",
+                _helpStyle,
+                GUILayout.Width(370f));
             GUILayout.Label("Boresight");
             DrawCoffinPipShapeGrid(_coffinBoresightShape, "Boresight Shape");
             if (_coffinBoresightSize != null)
@@ -1856,7 +1989,10 @@ namespace SeeThroughAirframe
                 center,
                 settings.BoresightShape,
                 boresightSize,
-                Mathf.Max(1f, settings.BoresightThickness * scale),
+                Mathf.Clamp(
+                    settings.BoresightThickness * scale,
+                    1f,
+                    boresightSize * 0.2f),
                 settings.BoresightGap,
                 boresightColor);
             Vector2 pipper = center + new Vector2(
@@ -1875,7 +2011,10 @@ namespace SeeThroughAirframe
                 pipper,
                 settings.PipperShape,
                 pipperSize,
-                Mathf.Max(1f, settings.PipperThickness * scale),
+                Mathf.Clamp(
+                    settings.PipperThickness * scale,
+                    1f,
+                    pipperSize * 0.2f),
                 settings.BoresightGap,
                 pipperColor);
             GUI.Label(
@@ -2275,11 +2414,9 @@ namespace SeeThroughAirframe
                 GUILayout.Height(430f));
 
             TargetContourScope previousScope = _contourScope.Value;
-            TargetContourScope previousCctvScope = _contourCctvScope.Value;
             Color previousColor = _contourColor.Value;
             float previousThickness = _contourThickness.Value;
             float previousOpacity = _contourOpacity.Value;
-            float previousSmoothing = _contourSmoothing.Value;
             int previousMaxTargets = _contourMaxTargets.Value;
 
             if (_contourOverlay != null)
@@ -2289,7 +2426,7 @@ namespace SeeThroughAirframe
                     _contourOverlay.Value,
                     new GUIContent(
                         "Selected Target Contour",
-                        "Draw the target contour overlay in FLIR, CCTV, and Light Amp, independently of the marker style. The FLIR and CCTV/Light Amp scope controls decide which targets are outlined."));
+                        "Draw the target contour overlay in the FLIR/HMD display, independently of the marker style. The contour scope chooses which targets are outlined."));
                 if (GUILayout.Button(
                         new GUIContent(
                             "Reset",
@@ -2312,11 +2449,6 @@ namespace SeeThroughAirframe
                 _contourScope.Value,
                 2,
                 (TargetContourScope)_contourScope.DefaultValue);
-            _contourCctvScope.Value = ContourEnum(
-                "CCTV / Light Amp Scope",
-                _contourCctvScope.Value,
-                2,
-                (TargetContourScope)_contourCctvScope.DefaultValue);
             _contourColor.Value = ContourColor(
                 "Contour Color",
                 _contourColor.Value,
@@ -2324,8 +2456,8 @@ namespace SeeThroughAirframe
             _contourThickness.Value = ContourSlider(
                 "Contour Thickness",
                 _contourThickness.Value,
-                0.5f,
-                8f,
+                1f,
+                4f,
                 (float)_contourThickness.DefaultValue);
             _contourOpacity.Value = ContourSlider(
                 "Contour Opacity",
@@ -2333,13 +2465,6 @@ namespace SeeThroughAirframe
                 0f,
                 1f,
                 (float)_contourOpacity.DefaultValue);
-            _contourSmoothing.Value = ContourSlider(
-                "Mask Smoothing",
-                _contourSmoothing.Value,
-                0f,
-                4f,
-                (float)_contourSmoothing.DefaultValue);
-
             GUILayout.BeginHorizontal();
             bool flipY = GUILayout.Toggle(
                 _contourMaskFlipY.Value,
@@ -2388,11 +2513,9 @@ namespace SeeThroughAirframe
                 (int)_contourMaxTargets.DefaultValue);
 
             if (_contourScope.Value != previousScope ||
-                _contourCctvScope.Value != previousCctvScope ||
                 _contourColor.Value != previousColor ||
                 !Mathf.Approximately(_contourThickness.Value, previousThickness) ||
                 !Mathf.Approximately(_contourOpacity.Value, previousOpacity) ||
-                !Mathf.Approximately(_contourSmoothing.Value, previousSmoothing) ||
                 _contourMaxTargets.Value != previousMaxTargets)
             {
                 _config.Save();
@@ -2432,7 +2555,6 @@ namespace SeeThroughAirframe
                 }
 
                 _contourScope.Value = (TargetContourScope)_contourScope.DefaultValue;
-                _contourCctvScope.Value = (TargetContourScope)_contourCctvScope.DefaultValue;
                 _contourColor.Value = (Color)_contourColor.DefaultValue;
                 _contourThickness.Value = (float)_contourThickness.DefaultValue;
                 _contourOpacity.Value = (float)_contourOpacity.DefaultValue;
@@ -2448,7 +2570,7 @@ namespace SeeThroughAirframe
                 "Contour Scope: Off disables the mask. Selected Target follows the " +
                 "locked target. Target List includes all listed targets. All Known " +
                 "also includes observed tracking contacts. FLIR defaults to Selected " +
-                "Target; CCTV and Light Amp default to All Known.",
+                "Target. Contours are drawn in the FLIR/HMD display.",
                 _helpStyle,
                 GUILayout.Width(420f));
 
@@ -2567,8 +2689,6 @@ namespace SeeThroughAirframe
                 case "Contour Scope":
                 case "FLIR Contour Scope":
                     return "Contour scope in FLIR. Off disables the mask. Selected Target follows the locked target. Target List includes all listed targets. All Known also includes observed tracking contacts.";
-                case "CCTV / Light Amp Scope":
-                    return "Contour scope in CCTV and Light Amp. The factory default is All Known so every known target is outlined.";
                 case "Contour Color":
                     return "Contour tint color.";
                 case "Contour Thickness":
@@ -2734,18 +2854,38 @@ namespace SeeThroughAirframe
                 GUILayout.Width(325f),
                 GUILayout.Height(300f));
             CrosshairShape defaults = NewShape((CrosshairShapeType)shape.Type);
-            shape.Width = Slider(
-                "Width",
-                shape.Width,
-                0.02f,
-                1.2f,
-                defaults.Width);
-            shape.Height = Slider(
-                "Height",
-                shape.Height,
-                0.02f,
-                1.2f,
-                defaults.Height);
+            if (shape.Type == (int)CrosshairShapeType.Dot)
+            {
+                float dotSize = Slider(
+                    "Size",
+                    shape.Width > 0f ? shape.Width : shape.Size,
+                    0.02f,
+                    0.12f,
+                    defaults.Width);
+                if (!Mathf.Approximately(dotSize, shape.Width) ||
+                    !Mathf.Approximately(dotSize, shape.Height))
+                {
+                    shape.Size = dotSize;
+                    shape.Width = dotSize;
+                    shape.Height = dotSize;
+                    MarkDirty();
+                }
+            }
+            else
+            {
+                shape.Width = Slider(
+                    "Width",
+                    shape.Width,
+                    0.02f,
+                    1.2f,
+                    defaults.Width);
+                shape.Height = Slider(
+                    "Height",
+                    shape.Height,
+                    0.02f,
+                    1.2f,
+                    defaults.Height);
+            }
             if (!IsPngShape(shape.Type))
             {
                 shape.Border = Slider(
@@ -2965,8 +3105,8 @@ namespace SeeThroughAirframe
             }
 
             GUILayout.Label(
-                "PNG import, PNG layers, tint, and Apply are all on this " +
-                "Marker tab. Contour and outline style are on the Contour tab.",
+                "PNG import, PNG layers, tint, and Apply are on the " +
+                "Custom PNG page. Marker shapes are on Marker Builder.",
                 GUI.skin.box);
         }
 
@@ -2982,6 +3122,38 @@ namespace SeeThroughAirframe
                 "Use target color to tint them.",
                 helpStyle,
                 GUILayout.Width(400f));
+
+            string[] pngFiles = null;
+            try
+            {
+                EnsureDirectories();
+                pngFiles = Directory.GetFiles(CrosshairRoot, "*.png");
+                Array.Sort(pngFiles, StringComparer.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                pngFiles = null;
+            }
+
+            if (pngFiles != null && pngFiles.Length > 0)
+            {
+                GUILayout.Label("PNG files in the Crosshairs folder");
+                _pngFileScroll = GUILayout.BeginScrollView(
+                    _pngFileScroll,
+                    GUILayout.Height(90f));
+                for (int i = 0; i < pngFiles.Length; i++)
+                {
+                    string fileName = Path.GetFileName(pngFiles[i]);
+                    if (GUILayout.Button(
+                            fileName,
+                            GUILayout.Width(390f)))
+                    {
+                        _pngPath.Value = fileName;
+                    }
+                }
+
+                GUILayout.EndScrollView();
+            }
 
             GUILayout.BeginHorizontal();
             string path = GUILayout.TextField(
@@ -3145,10 +3317,20 @@ namespace SeeThroughAirframe
                 return;
             }
 
+            SavePreset();
+            string saveStatus = _presetStatus;
             RebuildMarkerTexture();
             _styleEntry.Value = TargetOutlineStyle.CustomTexture;
             _config.Save();
-            _presetStatus = "Marker applied.";
+            _presetStatus = string.IsNullOrEmpty(saveStatus) ||
+                            saveStatus.StartsWith("Save failed", StringComparison.Ordinal)
+                ? "Marker applied; preset save failed."
+                : "Marker applied and preset saved.";
+            if (saveStatus.StartsWith("Save failed", StringComparison.Ordinal))
+            {
+                _presetStatus = saveStatus;
+            }
+
             _log?.Invoke("Crosshair editor applied marker '" + _preset.Name + "'.");
         }
 
@@ -3172,8 +3354,19 @@ namespace SeeThroughAirframe
             }
         }
 
+        public void ShowMarkers()
+        {
+            _editorSimpleMode = true;
+            _tab = 0;
+            _advancedF8Tab = 0;
+            ShowEditor();
+        }
+
         public void OpenEditor()
         {
+            _editorSimpleMode = true;
+            _tab = 0;
+            _advancedF8Tab = 0;
             _open = true;
             _closing = false;
             _windowAnimator?.Open();
@@ -3504,6 +3697,20 @@ namespace SeeThroughAirframe
         private void DrawProceduralShape(Color[] pixels, int size, CrosshairShape shape)
         {
             EnsureShapeDimensions(shape);
+            if (shape.Type == (int)CrosshairShapeType.Dot)
+            {
+                float dot = Mathf.Clamp(shape.Size, 0.02f, 0.12f);
+                shape.Size = dot;
+                shape.Width = Mathf.Clamp(
+                    shape.Width <= 0f ? dot : Mathf.Min(shape.Width, dot),
+                    0.02f,
+                    0.12f);
+                shape.Height = Mathf.Clamp(
+                    shape.Height <= 0f ? dot : Mathf.Min(shape.Height, dot),
+                    0.02f,
+                    0.12f);
+            }
+
             float aa = 2f / size;
             float border = Mathf.Max(shape.Border, 0.002f) * 0.5f;
             float halfWidth = Mathf.Clamp(shape.Width, 0.02f, 1.2f);
@@ -4407,6 +4614,8 @@ namespace SeeThroughAirframe
                         Type = (int)CrosshairShapeType.Dot,
                         Enabled = true,
                         Size = 0.1f,
+                        Width = 0.1f,
+                        Height = 0.1f,
                         Border = 0.03f,
                         Color = Color.white
                     }

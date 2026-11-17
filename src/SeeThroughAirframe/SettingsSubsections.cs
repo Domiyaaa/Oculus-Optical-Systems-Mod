@@ -61,12 +61,12 @@ namespace SeeThroughAirframe
             AddSubsection(catalog, "FLIR", "sensor", "Sensor Effects",
                 "Nuke distortion and screen-space dead-pixel effects.", 5);
             AddSubsection(catalog, "FLIR", "silhouette", "IR Silhouette",
-                "Polarity-colored IR silhouette fill and edge glow.", 6);
+                "Mesh-fill silhouette scope, opacity, buildings, and target mask diagnostics.", 6);
             AddSubsection(catalog, "FLIR", "presets", "Day/Night Presets",
                 "Serialized FLIR day and night looks.", 7);
 
             AddSubsection(catalog, "Startup", "effect", "Startup Effect",
-                "Reveal style and effect-specific controls.", 0);
+                "Reveal style, effect-specific controls, and Oculus startup splash.", 0);
             AddSubsection(catalog, "Startup", "timing", "Timing & Curve",
                 "Duration, delay, replay, and reveal curve.", 1);
             AddSubsection(catalog, "Startup", "overrides", "Aircraft Overrides",
@@ -93,7 +93,7 @@ namespace SeeThroughAirframe
             AddSubsection(catalog, "AR Canopy", "feed", "Canopy Feed",
                 "Feed distance, overscan, and resolution.", 0);
             AddSubsection(catalog, "AR Canopy", "hud", "Canopy HUD",
-                "Speed/altitude gauges, layout, opacity, and scale.", 1);
+                "Optional Reference HUD style, font, density, scale, opacity, color, weapon panel, station strip, and gunsight.", 1);
             AddSubsection(catalog, "AR Canopy", "ods", "ODS",
                 "AR Canopy onboard-defense side panel.", 2);
             AddSubsection(catalog, "AR Canopy", "markers", "Target Markers",
@@ -569,7 +569,9 @@ namespace SeeThroughAirframe
                 }
 
                 GUILayout.Label(
-                    entry.Definition.Section + " / " + entry.Definition.Key,
+                    (IsSimpleEntry(entry) ? "BASIC" : "ADVANCED") +
+                    "  " + entry.Definition.Section + " / " +
+                    entry.Definition.Key,
                     _smallStyle);
                 DrawEntry(entry);
                 shown++;
@@ -660,7 +662,9 @@ namespace SeeThroughAirframe
                         return "noise";
                     }
 
-                    if (HasKey(key, "IR Silhouette"))
+                    if (HasKey(key, "IR Silhouette") ||
+                        HasKey(key, "IR Mask") ||
+                        HasKey(key, "Target Mask"))
                     {
                         return "silhouette";
                     }
@@ -750,6 +754,11 @@ namespace SeeThroughAirframe
                     if (key == "Enable AR Canopy")
                     {
                         return "feed";
+                    }
+
+                    if (HasKey(key, "Reference HUD"))
+                    {
+                        return "hud";
                     }
 
                     if (HasKey(key, "Color"))

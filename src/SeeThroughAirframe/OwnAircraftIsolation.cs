@@ -22,6 +22,7 @@ namespace SeeThroughAirframe
         {
             public Renderer Renderer;
             public bool Enabled;
+            public bool Interior;
         }
 
         private static readonly int[] ProtectedLayers =
@@ -59,6 +60,7 @@ namespace SeeThroughAirframe
         private float _nextFullScan;
         private bool _active;
         private bool _feedRenderActive;
+        private bool _cockpitRenderActive;
         private bool _filterOwnAircraft;
         private bool _hideWeapons;
         private bool _seeThroughCanopy;
@@ -73,6 +75,9 @@ namespace SeeThroughAirframe
         public int MovedCount => _originalLayers.Count;
         public int HiddenCount => _hidden.Count;
         public int FeedHiddenCount => _feedHidden.Count;
+
+        public int FeedHiddenInteriorCount { get; private set; }
+        public int FeedHiddenExteriorCount { get; private set; }
 
         public void Apply(
             Aircraft aircraft,
@@ -137,14 +142,7 @@ namespace SeeThroughAirframe
             }
 
             _filterOwnAircraft = filter;
-            if (!filter)
-            {
-                RestoreFeedHiddenRenderers();
-            }
-            else if (!_feedRenderActive)
-            {
-                SetFeedHiddenEnabled(false);
-            }
+            ApplyFeedHiddenState();
         }
 
         public void SetHideWeapons(bool hide)
@@ -168,6 +166,7 @@ namespace SeeThroughAirframe
         public void Restore()
         {
             EndFeedRender();
+            EndCockpitRender();
             RestoreFeedHiddenRenderers();
             foreach (KeyValuePair<GameObject, int> entry in _originalLayers)
             {
@@ -183,6 +182,9 @@ namespace SeeThroughAirframe
             _feedHiddenSet.Clear();
             _feedHiddenGroups.Clear();
             _feedRenderActive = false;
+            _cockpitRenderActive = false;
+            FeedHiddenInteriorCount = 0;
+            FeedHiddenExteriorCount = 0;
             _groupedRenderers.Clear();
             _renderers.Clear();
             _rendererSet.Clear();
@@ -250,6 +252,8 @@ namespace SeeThroughAirframe
                      " groups=" + _groupedRenderers.Count +
                      " weaponRenderers=" + weaponCandidates +
                      " feedHidden=" + _feedHidden.Count +
+                     " feedHiddenInterior=" + FeedHiddenInteriorCount +
+                     " feedHiddenExterior=" + FeedHiddenExteriorCount +
                      " hideWeapons=" + _hideWeapons);
 
                 if (_logDetails)
@@ -308,6 +312,8 @@ namespace SeeThroughAirframe
                     _log("Own-aircraft isolation: moved=" + _originalLayers.Count +
                          " hidden=" + _hidden.Count +
                          " feedHidden=" + _feedHidden.Count +
+                         " interiorHidden=" + FeedHiddenInteriorCount +
+                         " exteriorHidden=" + FeedHiddenExteriorCount +
                          " (new moved=" + moved + ", new hidden=" + hidden + ")");
                 }
             }
@@ -416,23 +422,7 @@ namespace SeeThroughAirframe
             }
 
             _feedRenderActive = true;
-            if (_filterOwnAircraft)
-            {
-                SetFeedHiddenEnabled(true);
-                return;
-            }
-
-            for (int i = 0; i < _feedHidden.Count; i++)
-            {
-                FeedHiddenRenderer entry = _feedHidden[i];
-                Renderer renderer = entry.Renderer;
-                if (renderer == null || _hiddenSet.Contains(renderer))
-                {
-                    continue;
-                }
-
-                renderer.enabled = false;
-            }
+            ApplyFeedHiddenState();
         }
 
         public void EndFeedRender()
@@ -443,27 +433,35 @@ namespace SeeThroughAirframe
             }
 
             _feedRenderActive = false;
-            if (_filterOwnAircraft)
+            ApplyFeedHiddenState();
+        }
+
+        public void BeginCockpitRender()
+        {
+            if (_cockpitRenderActive)
             {
-                SetFeedHiddenEnabled(false);
                 return;
             }
 
-            for (int i = 0; i < _feedHidden.Count; i++)
-            {
-                FeedHiddenRenderer entry = _feedHidden[i];
-                Renderer renderer = entry.Renderer;
-                if (renderer == null || _hiddenSet.Contains(renderer))
-                {
-                    continue;
-                }
-
-                renderer.enabled = entry.Enabled;
-            }
+            _cockpitRenderActive = true;
+            ApplyFeedHiddenState();
         }
 
-        private void SetFeedHiddenEnabled(bool enabled)
+        public void EndCockpitRender()
         {
+            if (!_cockpitRenderActive)
+            {
+                return;
+            }
+
+            _cockpitRenderActive = false;
+            ApplyFeedHiddenState();
+        }
+
+        private void ApplyFeedHiddenState()
+        {
+            bool feed = _feedRenderActive;
+            bool cockpit = !feed && _cockpitRenderActive;
             for (int i = 0; i < _feedHidden.Count; i++)
             {
                 FeedHiddenRenderer entry = _feedHidden[i];
@@ -473,7 +471,22 @@ namespace SeeThroughAirframe
                     continue;
                 }
 
-                renderer.enabled = enabled;
+                if (feed)
+                {
+                    renderer.enabled = _filterOwnAircraft
+                        ? !entry.Interior
+                        : false;
+                }
+                else if (cockpit)
+                {
+                    renderer.enabled = _filterOwnAircraft
+                        ? entry.Interior && entry.Enabled
+                        : entry.Enabled;
+                }
+                else
+                {
+                    renderer.enabled = entry.Enabled;
+                }
             }
         }
 
@@ -509,6 +522,7 @@ namespace SeeThroughAirframe
                 return;
             }
 
+            bool added = false;
             for (int i = 0; i < group.Count; i++)
             {
                 Renderer renderer = group[i];
@@ -517,17 +531,143 @@ namespace SeeThroughAirframe
                     continue;
                 }
 
+                bool interior = IsCockpitInteriorRenderer(renderer);
                 _feedHidden.Add(new FeedHiddenRenderer
                 {
                     Renderer = renderer,
-                    Enabled = renderer.enabled
+                    Enabled = renderer.enabled,
+                    Interior = interior
                 });
-
-                if (_filterOwnAircraft)
+                if (interior)
                 {
-                    renderer.enabled = false;
+                    FeedHiddenInteriorCount++;
+                }
+                else
+                {
+                    FeedHiddenExteriorCount++;
+                }
+
+                if (_logDetails && _log != null)
+                {
+                    _log("Feed-hidden renderer '" + renderer.name +
+                         "' path='" + BuildTransformPath(renderer.transform) +
+                         "' interior=" + interior);
+                }
+
+                added = true;
+            }
+
+            if (added)
+            {
+                ApplyFeedHiddenState();
+            }
+        }
+
+        private bool IsCockpitInteriorRenderer(Renderer renderer)
+        {
+            if (renderer == null)
+            {
+                return false;
+            }
+
+            Transform transform = renderer.transform;
+            if (_cockpitRoot != null && transform == _cockpitRoot)
+            {
+                return true;
+            }
+
+            if (renderer.GetComponentInParent<Pilot>() != null ||
+                renderer.GetComponentInParent<Canopy>() != null)
+            {
+                return true;
+            }
+
+            Cockpit cockpit = renderer.GetComponentInParent<Cockpit>();
+            if (cockpit != null &&
+                (_cockpitRoot == null || cockpit.transform != _cockpitRoot))
+            {
+                return true;
+            }
+
+            if (IsInteriorName(transform.name))
+            {
+                return true;
+            }
+
+            Transform current = transform.parent;
+            while (current != null)
+            {
+                if (IsInteriorName(current.name))
+                {
+                    return true;
+                }
+
+                if (current == _cockpitRoot ||
+                    (_aircraft != null && current == _aircraft.transform))
+                {
+                    break;
+                }
+
+                current = current.parent;
+            }
+
+            return false;
+        }
+
+        private static string BuildTransformPath(Transform transform)
+        {
+            if (transform == null)
+            {
+                return string.Empty;
+            }
+
+            string path = transform.name;
+            Transform parent = transform.parent;
+            int depth = 0;
+            while (parent != null && depth < 12)
+            {
+                path = parent.name + "/" + path;
+                parent = parent.parent;
+                depth++;
+            }
+
+            return path;
+        }
+
+        private static bool IsInteriorName(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return false;
+            }
+
+            string lower = name.ToLowerInvariant();
+            switch (lower)
+            {
+                case "cockpit_int":
+                case "cockpit_int_simple":
+                    return true;
+            }
+
+            string[] terms =
+            {
+                "cockpit_int", "interior", "_int", "pilot", "copilot",
+                "ejection", "seat", "headrest", "instrument", "panel",
+                "display", "screen", "mfd", "console", "pedestal",
+                "joystick", "collective", "throttle", "pedal", "hud",
+                "warninglight", "tac", "canopy", "glass", "frame",
+                "hinge", "door", "window", "cockpit_lod", "cockpit_",
+                "wso"
+            };
+            for (int i = 0; i < terms.Length; i++)
+            {
+                if (lower.IndexOf(terms[i], StringComparison.Ordinal) >= 0)
+                {
+                    return true;
                 }
             }
+
+            return false;
         }
 
         private void TryMoveGameObject(GameObject go, List<Renderer> group)

@@ -90,7 +90,7 @@ namespace SeeThroughAirframe
             SeeThroughMode mode,
             CoffinHudSettings settings,
             float opacity,
-            IReadOnlyList<CoffinTargetContact> contacts,
+            IReadOnlyList<HudTargetContact> contacts,
             IReadOnlyList<CoffinHitmark> hitmarks,
             IReadOnlyList<CoffinNotch> notches)
         {
@@ -156,7 +156,7 @@ namespace SeeThroughAirframe
             SeeThroughMode mode,
             CoffinHudSettings settings,
             float opacity,
-            IReadOnlyList<CoffinTargetContact> contacts,
+            IReadOnlyList<HudTargetContact> contacts,
             IReadOnlyList<CoffinHitmark> hitmarks,
             IReadOnlyList<CoffinNotch> notches)
         {
@@ -590,7 +590,7 @@ namespace SeeThroughAirframe
             Aircraft aircraft,
             Camera camera,
             CoffinHudSettings settings,
-            IReadOnlyList<CoffinTargetContact> contacts,
+            IReadOnlyList<HudTargetContact> contacts,
             float font,
             Color color,
             Color dim,
@@ -653,7 +653,7 @@ namespace SeeThroughAirframe
                 pip.BoresightGap,
                 sightColor);
 
-            CoffinTargetContact locked = null;
+            HudTargetContact locked = null;
             if (contacts != null)
             {
                 for (int i = 0; i < contacts.Count; i++)
@@ -775,12 +775,13 @@ namespace SeeThroughAirframe
         {
             if (shape == CoffinPipShape.Dot)
             {
+                float dot = Mathf.Clamp(size * 0.22f, 1f, 10f);
                 Fill(
                     new Rect(
-                        center.x - thickness,
-                        center.y - thickness,
-                        thickness * 2f,
-                        thickness * 2f),
+                        center.x - dot,
+                        center.y - dot,
+                        dot * 2f,
+                        dot * 2f),
                     color);
                 return;
             }
@@ -1219,7 +1220,7 @@ namespace SeeThroughAirframe
             Aircraft aircraft,
             Camera camera,
             CoffinHudSettings settings,
-            IReadOnlyList<CoffinTargetContact> contacts,
+            IReadOnlyList<HudTargetContact> contacts,
             float font,
             float opacity)
         {
@@ -1257,7 +1258,7 @@ namespace SeeThroughAirframe
                                station.WeaponInfo.gun;
             for (int i = 0; i < contacts.Count && drawn < max; i++)
             {
-                CoffinTargetContact contact = contacts[i];
+                HudTargetContact contact = contacts[i];
                 if (contact == null ||
                     contact.Unit == null ||
                     contact.Unit.disabled)
@@ -1557,7 +1558,7 @@ namespace SeeThroughAirframe
             float size,
             float font,
             CoffinHudSettings settings,
-            CoffinTargetContact contact,
+            HudTargetContact contact,
             float minRange,
             float nezRange,
             float maxRange,
@@ -1661,7 +1662,7 @@ namespace SeeThroughAirframe
         }
 
         private string BuildTargetLabel(
-            CoffinTargetContact contact,
+            HudTargetContact contact,
             CoffinMarkerSettings markers,
             PodUnits units)
         {

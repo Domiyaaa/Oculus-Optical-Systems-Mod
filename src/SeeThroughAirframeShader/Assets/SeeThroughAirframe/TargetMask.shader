@@ -2,7 +2,8 @@ Shader "SeeThroughAirframe/TargetMask"
 {
     Properties
     {
-        _MaskAlpha ("Mask Alpha", Float) = 1.0
+        _MaskFill ("Fill Channel", Float) = 0
+        _MaskOutline ("Outline Channel", Float) = 0
     }
 
     SubShader
@@ -15,7 +16,7 @@ Shader "SeeThroughAirframe/TargetMask"
             "DisableBatching" = "True"
         }
 
-        Blend Off
+        Blend One One
         ZWrite Off
         ZTest Always
         Cull Off
@@ -30,7 +31,8 @@ Shader "SeeThroughAirframe/TargetMask"
             #include "UnityCG.cginc"
 
             float4x4 _PilotVisionTargetMaskVP;
-            float _MaskAlpha;
+            float _MaskFill;
+            float _MaskOutline;
 
             struct Attributes
             {
@@ -48,16 +50,19 @@ Shader "SeeThroughAirframe/TargetMask"
                 float4 worldPosition = mul(
                     unity_ObjectToWorld,
                     float4(input.positionOS.xyz, 1.0));
-                output.positionCS = mul(_PilotVisionTargetMaskVP, worldPosition);
+                output.positionCS = mul(
+                    _PilotVisionTargetMaskVP,
+                    worldPosition);
                 return output;
             }
 
             fixed4 Frag(Varyings input) : SV_Target
             {
-                // R is the per-unit heat/signature fill, G is the full
-                // silhouette shape. The feed shader scales the fill by IR
-                // strength but keeps a full-strength rim from G.
-                return fixed4(saturate(_MaskAlpha), 1.0, 0.0, 1.0);
+                return fixed4(
+                    saturate(_MaskFill),
+                    saturate(_MaskOutline),
+                    0.0,
+                    1.0);
             }
             ENDCG
         }

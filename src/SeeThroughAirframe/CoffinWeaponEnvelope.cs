@@ -22,7 +22,7 @@ namespace SeeThroughAirframe
     {
         public static bool CanEngage(
             WeaponInfo info,
-            CoffinTargetContact target)
+            HudTargetContact target)
         {
             if (info == null || target == null)
             {
@@ -59,7 +59,7 @@ namespace SeeThroughAirframe
         public static void Compute(
             Aircraft aircraft,
             WeaponStation station,
-            CoffinTargetContact target,
+            HudTargetContact target,
             CoffinEnvelopeSettings settings,
             out float minRange,
             out float nezRange,
@@ -233,7 +233,7 @@ namespace SeeThroughAirframe
         private static bool GunAimAligned(
             Aircraft aircraft,
             WeaponStation station,
-            CoffinTargetContact target,
+            HudTargetContact target,
             CoffinEnvelopeSettings settings)
         {
             Vector3 aimPosition = target.Position;

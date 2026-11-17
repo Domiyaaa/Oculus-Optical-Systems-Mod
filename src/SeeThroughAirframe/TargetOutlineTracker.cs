@@ -6,6 +6,8 @@ namespace SeeThroughAirframe
     internal sealed class TargetOutlineTracker
     {
         private const int MaxTargets = 64;
+        private const float CandidateHoldSeconds = 1.5f;
+        private const float LineOfSightHoldSeconds = 0.3f;
 
         private enum TargetClass
         {
@@ -28,6 +30,9 @@ namespace SeeThroughAirframe
             public float Distance;
             public bool LineOfSight = true;
             public bool LineOfSightKnown;
+            public float LineOfSightBlockedSince = -1f;
+            public float LastSeenTime;
+            public bool Present;
         }
 
         private readonly Vector4[] _targetData = new Vector4[MaxTargets];
@@ -45,6 +50,23 @@ namespace SeeThroughAirframe
         private bool _collectionInitialized;
 
         public int ActiveCount => _candidates.Count;
+
+        public int HeldCount
+        {
+            get
+            {
+                int count = 0;
+                for (int i = 0; i < _candidates.Count; i++)
+                {
+                    if (_candidates[i] != null && !_candidates[i].Present)
+                    {
+                        count++;
+                    }
+                }
+
+                return count;
+            }
+        }
 
         public void BuildDebugInfo(
             List<TargetDebugInfo> results,
@@ -87,6 +109,23 @@ namespace SeeThroughAirframe
                         Enemy = candidate.Enemy,
                         OnScreen = onScreen
                     });
+            }
+        }
+
+        public void CopyCandidateUnits(List<Unit> results)
+        {
+            if (results == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < _candidates.Count; i++)
+            {
+                Candidate candidate = _candidates[i];
+                if (candidate != null && candidate.Unit != null)
+                {
+                    results.Add(candidate.Unit);
+                }
             }
         }
 
@@ -210,8 +249,15 @@ namespace SeeThroughAirframe
             bool neutrals,
             bool unknown)
         {
-            _byId.Clear();
-            _candidates.Clear();
+            float now = Time.unscaledTime;
+            for (int i = 0; i < _candidates.Count; i++)
+            {
+                Candidate cached = _candidates[i];
+                if (cached != null)
+                {
+                    cached.Present = false;
+                }
+            }
 
             FactionHQ hq = localAircraft.NetworkHQ;
             if (hq != null && markingMode != TargetMarkingMode.ExplicitTargetsOnly)
@@ -351,7 +397,32 @@ namespace SeeThroughAirframe
                 }
             }
 
+            PruneCandidates(now);
             _candidates.Sort(CompareCandidates);
+        }
+
+        private void PruneCandidates(float now)
+        {
+            for (int i = _candidates.Count - 1; i >= 0; i--)
+            {
+                Candidate candidate = _candidates[i];
+                if (candidate == null)
+                {
+                    _candidates.RemoveAt(i);
+                    continue;
+                }
+
+                bool unitLost = candidate.Unit != null &&
+                                candidate.Unit.disabled;
+                bool expired = !candidate.Present &&
+                               now - candidate.LastSeenTime >
+                               CandidateHoldSeconds;
+                if (unitLost || expired)
+                {
+                    _byId.Remove(candidate.Id);
+                    _candidates.RemoveAt(i);
+                }
+            }
         }
 
         private void RefreshCachedPositions(Camera flirCamera)
@@ -368,6 +439,13 @@ namespace SeeThroughAirframe
                 if (candidate == null ||
                     candidate.Unit == null ||
                     candidate.Unit.disabled)
+                {
+                    continue;
+                }
+
+                // Unobserved candidates stay at their last known position so
+                // a stale contact does not snap around with the live target.
+                if (!candidate.Live)
                 {
                     continue;
                 }
@@ -415,6 +493,11 @@ namespace SeeThroughAirframe
             for (int i = 0; i < _candidates.Count && count < limit; i++)
             {
                 Candidate candidate = _candidates[i];
+                if (candidate.Unit != null && candidate.Unit.disabled)
+                {
+                    continue;
+                }
+
                 Vector3 viewport = flirCamera.WorldToViewportPoint(candidate.Position);
                 if (viewport.z <= 0f ||
                     viewport.x < -margin || viewport.x > 1f + margin ||
@@ -428,9 +511,29 @@ namespace SeeThroughAirframe
                     if (refreshLineOfSight ||
                         !candidate.LineOfSightKnown)
                     {
-                        candidate.LineOfSight =
-                            HasLineOfSight(candidate, flirCamera);
+                        bool visible = HasLineOfSight(
+                            candidate,
+                            flirCamera);
                         candidate.LineOfSightKnown = true;
+                        if (visible)
+                        {
+                            candidate.LineOfSight = true;
+                            candidate.LineOfSightBlockedSince = -1f;
+                        }
+                        else
+                        {
+                            float now = Time.unscaledTime;
+                            if (candidate.LineOfSightBlockedSince < 0f)
+                            {
+                                candidate.LineOfSightBlockedSince = now;
+                            }
+
+                            if (now - candidate.LineOfSightBlockedSince >=
+                                LineOfSightHoldSeconds)
+                            {
+                                candidate.LineOfSight = false;
+                            }
+                        }
                     }
 
                     if (!candidate.LineOfSight)
@@ -645,20 +748,23 @@ namespace SeeThroughAirframe
                 return;
             }
 
+            float now = Time.unscaledTime;
             Candidate existing;
             if (_byId.TryGetValue(id, out existing))
             {
-                if (live && !existing.Live)
+                if (unit != null)
                 {
                     existing.Unit = unit;
-                    existing.Position = position;
-                    existing.Radius = radius;
-                    existing.Live = true;
-                    existing.Enemy = enemy;
-                    existing.Class = targetClass;
-                    existing.Distance = distance;
                 }
 
+                existing.Position = position;
+                existing.Radius = radius;
+                existing.Live = live;
+                existing.Enemy = enemy;
+                existing.Class = targetClass;
+                existing.Distance = distance;
+                existing.Present = true;
+                existing.LastSeenTime = now;
                 return;
             }
 
@@ -671,7 +777,9 @@ namespace SeeThroughAirframe
                 Live = live,
                 Enemy = enemy,
                 Class = targetClass,
-                Distance = distance
+                Distance = distance,
+                Present = true,
+                LastSeenTime = now
             };
 
             _byId.Add(id, candidate);
@@ -680,6 +788,11 @@ namespace SeeThroughAirframe
 
         private static int CompareCandidates(Candidate a, Candidate b)
         {
+            if (a.Present != b.Present)
+            {
+                return a.Present ? -1 : 1;
+            }
+
             return a.Distance.CompareTo(b.Distance);
         }
     }
