@@ -22,7 +22,7 @@ Targeting Pod Mode (TGP) is a head-fixed display in a configurable corner. The c
 ## FAQ
 
 ## CREDITS 
-| Username | watdeydo |
+| The Team | watdeydo |
 |---------|-----------|
 | Sigorski | AI Slave |
 | Gretchel | AI Slave 2 |
@@ -36,4 +36,9 @@ Targeting Pod Mode (TGP) is a head-fixed display in a configurable corner. The c
 | paintedblacknails | was there :fire: |
 
 ### Beta Testers:
-to be listed 
+• Mangy
+• Luchi
+• Jpgamer4045d
+• Roxx
+• Toxic Smoke
+•
