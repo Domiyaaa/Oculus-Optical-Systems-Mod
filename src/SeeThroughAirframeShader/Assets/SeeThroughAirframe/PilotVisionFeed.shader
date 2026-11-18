@@ -119,8 +119,15 @@ Shader "SeeThroughAirframe/PilotVisionFeed"
             float _PilotVisionIrMaskFeather;
             float _PilotVisionIrMaskGlow;
             float _PilotVisionIrMaskDebug;
+            sampler2D _PilotVisionEffectMask;
+            float _PilotVisionEffectMaskActive;
+            float _PilotVisionEffectMaskOpacity;
+            float _PilotVisionEffectMaskFlipY;
+            float _PilotVisionEffectMaskFeather;
+            float _PilotVisionEffectMaskGlow;
             float _PilotVisionZoom;
             float _PilotVisionVisionMode;
+            float _PilotVisionHotEffects;
             float _PilotVisionLightAmpBloom;
             float _PilotVisionDigitalBlur;
             float _PilotVisionSensorDistortionActive;
@@ -2304,6 +2311,63 @@ Shader "SeeThroughAirframe/PilotVisionFeed"
                        max(saturate(_PilotVisionIrMaskGlow), 0.85);
             }
 
+            void PilotVisionEffectMaskSample(
+                float2 uv,
+                out float hot,
+                out float cold)
+            {
+                hot = 0.0;
+                cold = 0.0;
+                if (_PilotVisionEffectMaskActive < 0.5)
+                {
+                    return;
+                }
+
+                float2 maskUV = uv;
+                if (_PilotVisionEffectMaskFlipY > 0.5)
+                {
+                    maskUV.y = 1.0 - maskUV.y;
+                }
+
+                float2 texel = 1.0 / max(
+                    _PilotVisionFeedSize.xy,
+                    float2(1.0, 1.0));
+                float2 offset = texel *
+                    max(_PilotVisionEffectMaskFeather, 0.5);
+                float2 mask;
+                if (_PilotVisionPerfMode > 1.5)
+                {
+                    mask = tex2D(_PilotVisionEffectMask, maskUV).rg;
+                }
+                else if (_PilotVisionPerfMode > 0.5)
+                {
+                    mask = tex2D(_PilotVisionEffectMask, maskUV).rg * 0.36;
+                    mask += tex2D(_PilotVisionEffectMask, maskUV + float2(offset.x, 0.0)).rg * 0.16;
+                    mask += tex2D(_PilotVisionEffectMask, maskUV - float2(offset.x, 0.0)).rg * 0.16;
+                    mask += tex2D(_PilotVisionEffectMask, maskUV + float2(0.0, offset.y)).rg * 0.16;
+                    mask += tex2D(_PilotVisionEffectMask, maskUV - float2(0.0, offset.y)).rg * 0.16;
+                }
+                else
+                {
+                    mask = tex2D(_PilotVisionEffectMask, maskUV).rg * 0.28;
+                    mask += tex2D(_PilotVisionEffectMask, maskUV + float2(offset.x, 0.0)).rg * 0.09;
+                    mask += tex2D(_PilotVisionEffectMask, maskUV - float2(offset.x, 0.0)).rg * 0.09;
+                    mask += tex2D(_PilotVisionEffectMask, maskUV + float2(0.0, offset.y)).rg * 0.09;
+                    mask += tex2D(_PilotVisionEffectMask, maskUV - float2(0.0, offset.y)).rg * 0.09;
+                    mask += tex2D(_PilotVisionEffectMask, maskUV + offset).rg * 0.09;
+                    mask += tex2D(_PilotVisionEffectMask, maskUV - offset).rg * 0.09;
+                    mask += tex2D(_PilotVisionEffectMask, maskUV + float2(offset.x, -offset.y)).rg * 0.09;
+                    mask += tex2D(_PilotVisionEffectMask, maskUV + float2(-offset.x, offset.y)).rg * 0.09;
+                }
+
+                mask = saturate(mask);
+                float glow = max(
+                    saturate(_PilotVisionEffectMaskGlow),
+                    0.85);
+                hot = saturate(mask.r) * glow;
+                cold = saturate(mask.g) * glow;
+            }
+
             void PilotVisionTargetFill(
                 float2 uv,
                 out float fill,
@@ -2377,7 +2441,45 @@ Shader "SeeThroughAirframe/PilotVisionFeed"
                         fastFeedUV);
                     float4 fastSample = tex2D(_MainTex, fastFeedUV);
                     float3 fastScene = fastSample.rgb;
-                    float fastSky = 1.0 - saturate(fastSample.a);
+                    float fastCoverage = saturate(fastSample.a);
+                    float fastPeak = max(
+                        fastScene.r,
+                        max(fastScene.g, fastScene.b));
+                    float fastMin = min(
+                        fastScene.r,
+                        min(fastScene.g, fastScene.b));
+                    float fastSaturation = (fastPeak - fastMin) /
+                        max(fastPeak, 0.001);
+                    float fastSky =
+                        1.0 - smoothstep(0.0, 0.01, fastPeak);
+                    float fastMaskHot;
+                    float fastMaskCold;
+                    PilotVisionEffectMaskSample(
+                        fastFeedUV,
+                        fastMaskHot,
+                        fastMaskCold);
+                    float fastEffect;
+                    float fastColdEffect;
+                    if (_PilotVisionEffectMaskActive > 0.5)
+                    {
+                        fastEffect = fastMaskHot *
+                            _PilotVisionEffectMaskOpacity;
+                        fastColdEffect = fastMaskCold *
+                            _PilotVisionEffectMaskOpacity;
+                    }
+                    else
+                    {
+                        fastEffect = max(
+                            (1.0 - fastCoverage) *
+                            smoothstep(0.005, 0.08, fastPeak),
+                            smoothstep(0.65, 0.95, fastPeak) *
+                            smoothstep(0.25, 0.65, fastSaturation));
+                        fastColdEffect = 0.0;
+                    }
+                    fastEffect *= _PilotVisionHotEffects;
+                    fastEffect *= (1.0 - fastSky);
+                    fastColdEffect *= _PilotVisionHotEffects;
+                    fastColdEffect *= (1.0 - fastSky);
                     fastScene *= max(_PilotVisionExposure, 0.01);
                     float fastLuma = dot(
                         fastScene,
@@ -2446,6 +2548,26 @@ Shader "SeeThroughAirframe/PilotVisionFeed"
                             float3(0.0, 0.0, 0.0),
                             float3(1.0, 1.0, 1.0),
                             saturate(_PilotVisionPolarity));
+                    }
+
+                    if (_PilotVisionVisionMode < 1.5)
+                    {
+                        float3 fastHotColor = lerp(
+                            float3(1.0, 1.0, 1.0),
+                            float3(0.0, 0.0, 0.0),
+                            saturate(_PilotVisionPolarity));
+                        float3 fastColdColor = lerp(
+                            float3(0.0, 0.0, 0.0),
+                            float3(1.0, 1.0, 1.0),
+                            saturate(_PilotVisionPolarity));
+                        fastPalette = lerp(
+                            fastPalette,
+                            fastColdColor,
+                            saturate(fastColdEffect));
+                        fastPalette = lerp(
+                            fastPalette,
+                            fastHotColor,
+                            saturate(fastEffect));
                     }
 
                     float fastTargetFill;
@@ -2565,7 +2687,45 @@ Shader "SeeThroughAirframe/PilotVisionFeed"
                 {
                     float4 sceneSample = tex2D(_MainTex, sceneFeedUV);
                     float3 scene = sceneSample.rgb;
-                    float sceneSky = 1.0 - saturate(sceneSample.a);
+                    float sceneCoverage = saturate(sceneSample.a);
+                    float scenePeak = max(
+                        scene.r,
+                        max(scene.g, scene.b));
+                    float sceneMin = min(
+                        scene.r,
+                        min(scene.g, scene.b));
+                    float sceneSaturation = (scenePeak - sceneMin) /
+                        max(scenePeak, 0.001);
+                    float sceneSky =
+                        1.0 - smoothstep(0.0, 0.01, scenePeak);
+                    float sceneMaskHot;
+                    float sceneMaskCold;
+                    PilotVisionEffectMaskSample(
+                        sceneFeedUV,
+                        sceneMaskHot,
+                        sceneMaskCold);
+                    float sceneEffect;
+                    float sceneColdEffect;
+                    if (_PilotVisionEffectMaskActive > 0.5)
+                    {
+                        sceneEffect = sceneMaskHot *
+                            _PilotVisionEffectMaskOpacity;
+                        sceneColdEffect = sceneMaskCold *
+                            _PilotVisionEffectMaskOpacity;
+                    }
+                    else
+                    {
+                        sceneEffect = max(
+                            (1.0 - sceneCoverage) *
+                            smoothstep(0.005, 0.08, scenePeak),
+                            smoothstep(0.65, 0.95, scenePeak) *
+                            smoothstep(0.25, 0.65, sceneSaturation));
+                        sceneColdEffect = 0.0;
+                    }
+                    sceneEffect *= _PilotVisionHotEffects;
+                    sceneEffect *= (1.0 - sceneSky);
+                    sceneColdEffect *= _PilotVisionHotEffects;
+                    sceneColdEffect *= (1.0 - sceneSky);
 
                     if (_PilotVisionPerfMode < 0.5 &&
                         _PilotVisionPixelGrid.x > 0.5 &&
@@ -2718,6 +2878,26 @@ Shader "SeeThroughAirframe/PilotVisionFeed"
                             float3(0.0, 0.0, 0.0),
                             float3(1.0, 1.0, 1.0),
                             saturate(_PilotVisionPolarity));
+                    }
+
+                    if (_PilotVisionVisionMode < 1.5)
+                    {
+                        float3 hotEffectColor = lerp(
+                            float3(1.0, 1.0, 1.0),
+                            float3(0.0, 0.0, 0.0),
+                            saturate(_PilotVisionPolarity));
+                        float3 coldEffectColor = lerp(
+                            float3(0.0, 0.0, 0.0),
+                            float3(1.0, 1.0, 1.0),
+                            saturate(_PilotVisionPolarity));
+                        palette = lerp(
+                            palette,
+                            coldEffectColor,
+                            saturate(sceneColdEffect));
+                        palette = lerp(
+                            palette,
+                            hotEffectColor,
+                            saturate(sceneEffect));
                     }
 
                     float targetFill;

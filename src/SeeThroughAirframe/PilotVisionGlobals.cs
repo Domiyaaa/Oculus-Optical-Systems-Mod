@@ -108,8 +108,22 @@ namespace SeeThroughAirframe
         public static readonly int IrMaskGlow = Shader.PropertyToID("_PilotVisionIrMaskGlow");
         public static readonly int IrMaskDebug = Shader.PropertyToID("_PilotVisionIrMaskDebug");
 
+        public static readonly int EffectMask = Shader.PropertyToID("_PilotVisionEffectMask");
+        public static readonly int EffectMaskActive = Shader.PropertyToID("_PilotVisionEffectMaskActive");
+        public static readonly int EffectMaskOpacity = Shader.PropertyToID("_PilotVisionEffectMaskOpacity");
+        public static readonly int EffectMaskVP = Shader.PropertyToID("_PilotVisionEffectMaskVP");
+        public static readonly int EffectMaskFlipY = Shader.PropertyToID("_PilotVisionEffectMaskFlipY");
+        public static readonly int EffectMaskFeather = Shader.PropertyToID("_PilotVisionEffectMaskFeather");
+        public static readonly int EffectMaskGlow = Shader.PropertyToID("_PilotVisionEffectMaskGlow");
+        public static readonly int ParticleMaskTex = Shader.PropertyToID("_ParticleMaskTex");
+        public static readonly int ParticleMaskAlpha = Shader.PropertyToID("_ParticleMaskAlpha");
+        public static readonly int ParticleMaskCold = Shader.PropertyToID("_ParticleMaskCold");
+        public static readonly int ParticleMaskVertexColor = Shader.PropertyToID("_ParticleMaskVertexColor");
+        public static readonly int ParticleMaskShapeMode = Shader.PropertyToID("_ParticleMaskShapeMode");
+
         public static readonly int Zoom = Shader.PropertyToID("_PilotVisionZoom");
         public static readonly int VisionMode = Shader.PropertyToID("_PilotVisionVisionMode");
+        public static readonly int HotEffects = Shader.PropertyToID("_PilotVisionHotEffects");
         public static readonly int LightAmpBloom = Shader.PropertyToID("_PilotVisionLightAmpBloom");
         public static readonly int DigitalBlur = Shader.PropertyToID("_PilotVisionDigitalBlur");
         public static readonly int SensorDistortionActive = Shader.PropertyToID("_PilotVisionSensorDistortionActive");

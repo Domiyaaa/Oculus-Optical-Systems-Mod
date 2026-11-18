@@ -1594,6 +1594,16 @@ namespace SeeThroughAirframe
                 return true;
             }
 
+            string key = entry.Definition.Key ?? string.Empty;
+            if (string.Equals(
+                    entry.Definition.Section,
+                    "Targets",
+                    StringComparison.Ordinal) &&
+                key.IndexOf("Revision", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+
             if (!string.Equals(
                     entry.Definition.Section,
                     "Advanced",
@@ -1602,7 +1612,6 @@ namespace SeeThroughAirframe
                 return false;
             }
 
-            string key = entry.Definition.Key ?? string.Empty;
             return key.IndexOf("Migrat", StringComparison.OrdinalIgnoreCase) >= 0 ||
                    key.IndexOf("Repair", StringComparison.OrdinalIgnoreCase) >= 0 ||
                    key.IndexOf("Done", StringComparison.OrdinalIgnoreCase) >= 0 ||
@@ -1908,26 +1917,31 @@ namespace SeeThroughAirframe
                 "darkest palette value. Noise and Scanlines add sensor character. Noise Reduction adds " +
                 "spatial smoothing.\n\n" +
                 "Auto Exposure meters the actual FLIR feed and targets final displayed brightness after " +
-                "tone and polarity. The FLIR sky is a large cold region: it is black in White Hot and " +
-                "white in Black Hot. Automatic sky rejection detects that cluster and ignores it, then " +
-                "falls back to a neutral sky target when most of the view is sky. Full Frame, Center 50%, " +
-                "and Spot 25% select the metering region. Ambient is a fallback lighting estimate and " +
-                "disables region and sky-rejection weighting.\n\n" +
+                "tone and polarity. Sky pixels are identified from the feed coverage mask and are " +
+                "excluded from metering entirely. When the metering region contains only sky, exposure " +
+                "holds its last scene value instead of following the sky. Full Frame, Center 50%, and " +
+                "Spot 25% select the metering region. Ambient is a fallback lighting estimate.\n\n" +
                 "Auto Exposure Gain is a manual multiplier applied after auto exposure. Exposure " +
                 "Compensation is a manual EV trim applied after auto exposure. Auto exposure ignores both, " +
                 "so they adjust final screen brightness without fighting the AE loop. The FLIR Gain/Contrast " +
                 "controls shape the tone curve; auto exposure normalizes average brightness around them.\n\n" +
                 "Auto Exposure Debug shows the meter thumbnail, the active region outline, raw and final " +
-                "brightness, sky fraction, effective sky trim, target mode, sample count, polarity, EV, " +
-                "and manual gain. Use it to verify that the metering region and sky rejection are " +
-                "working. Reset FLIR Tone restores the neutral " +
+                "brightness, sky mask fraction, scene/effect sample counts, target mode, polarity, EV, " +
+                "and manual gain. Use it to verify that sky is excluded and that sky-only views hold " +
+                "exposure. Reset FLIR Tone restores the neutral " +
                 "Gain/Contrast/Brightness/Gamma/Black Level/Noise/Scanline baseline without changing exposure settings.\n\n" +
-                "Auto Exposure Sky Rejection sets the minimum fraction of the darkest samples ignored " +
-                "by metering. Adaptive sky rejection can raise it up to 65%. If the view is mostly sky, " +
-                "the AE uses a neutral sky target instead of the normal scene brightness target; this " +
-                "prevents the BHOT image from railing at maximum gain. The AE trace records raw/trimmed " +
-                "luma, sky fraction, effective trim, scene/sky target mode, EV clamp state, pre/post-polarity " +
-                "signal, target, EV, gains, exposure, and samples.\n\n" +
+                "The old Auto Exposure Sky Rejection key is retained only for config compatibility and " +
+                "is no longer used. Sky is masked by feed coverage, and sky-only views hold the last " +
+                "scene exposure. Hot Effects keeps afterburners, heat haze, smoke, contrails, air wake, " +
+                "and KROP effects in the HMD FLIR view only. Hot effects are white in White Hot and " +
+                "black in Black Hot; wingtip vortices, air wake, contrails, and cool smoke are cold " +
+                "and use the opposite polarity. Damage, missile, rocket, explosion, flare, chaff, and " +
+                "shattered-aircraft fire smoke stay as normal scene smoke unless Effect Mask " +
+                "Damage/Missile Smoke is enabled. Engine heat blur is skipped by the mask when it " +
+                "would cover a large part of the feed (Effect Mask Max Heat Blur Size). " +
+                "Effects fade from 9 km and are hidden beyond 10 km. The mask uses half resolution at " +
+                "low zoom and full feed resolution above about 5x. The AE trace records raw/scene luma, sky fraction, effect samples, target " +
+                "mode, EV clamp state, pre/post-polarity signal, target, EV, gains, exposure, and samples.\n\n" +
                 "IR Silhouette fills the target mesh with the FLIR polarity color, using a full-resolution " +
                 "mask with minimal edge feathering. White Hot fills white; Black Hot fills black. " +
                 "Target Contour draws a 1-4 pixel outline around the contour target mesh. " +
@@ -2268,7 +2282,7 @@ namespace SeeThroughAirframe
                 "log data. The console and F10 Advanced tab can export a JSON report with the current config, " +
                 "HMD geometry, plan-view marker rectangles, turret limits, target state, AE trace, and recent logs. " +
                 "Reports are saved under BepInEx/plugins/SeeThroughAirframe/Reports. The console can adjust " +
-                "sky rejection, clear the AE trace, toggle AE Debug, and reset the FLIR tone.");
+                "sky mask fraction, scene/effect samples, clear the AE trace, toggle AE Debug, and reset the FLIR tone.");
 
             DrawGuideSection(
                 "Performance troubleshooting",
@@ -2285,7 +2299,7 @@ namespace SeeThroughAirframe
 
             DrawGuideSection(
                 "AR Canopy",
-                "AR Canopy is included in the standard DX11 and Vulkan 6.7.0-beta.3 packages. " +
+                "AR Canopy is included in the standard DX11 and Vulkan 6.7.0-beta.8 packages. " +
                 "It is optional, starts disabled, and is enabled from " +
                 "F10 > AR Canopy. Once enabled, it activates when you enter the local " +
                 "cockpit. There is no cockpit hotkey.\n\n" +
@@ -2338,8 +2352,8 @@ namespace SeeThroughAirframe
 #if STA_VULKAN
             DrawGuideSection(
                 "Vulkan build",
-                "This is the Vulkan 6.7.0-beta.3 package with full 6.7.0-beta.3 feature parity and a " +
-                "heavy performance-first profile. The DX11 line is also 6.7.0-beta.3. AR Canopy is " +
+                "This is the Vulkan 6.7.0-beta.8 package with full 6.7.0-beta.8 feature parity and a " +
+                "heavy performance-first profile. The DX11 line is also 6.7.0-beta.8. AR Canopy is " +
                 "included in both builds. Launch the game " +
                 "with the Steam option -force-vulkan, or use -force-d3d11 to return to Direct3D 11. " +
                 "The first Vulkan launch applies Low clarity, a 1280x736 feed, 0.4/0.65 resolution " +
@@ -2370,7 +2384,7 @@ namespace SeeThroughAirframe
                 _sectionStyle);
             GUILayout.BeginHorizontal();
             GUILayout.Label(
-                "Current test build: 6.7.0-beta.3. Use F1 for quick actions, F10 for full settings, " +
+                "Current test build: 6.7.0-beta.8. Use F1 for quick actions, F10 for full settings, " +
                 "F11 for live Debug Center data, and F8 for crosshair/contour editing.",
                 _guideStyle,
                 GUILayout.Width(Mathf.Max(500f, _layoutWidth - 220f)));
@@ -2525,7 +2539,7 @@ namespace SeeThroughAirframe
         private static string BuildTesterGuideSummary()
         {
             return
-                "SEE-THROUGH AIRFRAME 6.7.0-beta.3 TESTER QUICK GUIDE\n" +
+                "SEE-THROUGH AIRFRAME 6.7.0-beta.8 TESTER QUICK GUIDE\n" +
                 "F1: Crosshair Settings / Settings / Vision Mode cycle\n" +
                 "F10: full settings. F11: Debug Center. F8: crosshair editor.\n" +
                 "RESET: every F10 row and F8 shape/contour setting has a Reset button.\n" +
@@ -3547,6 +3561,14 @@ namespace SeeThroughAirframe
             for (int i = 0; i < _entries.Count; i++)
             {
                 ConfigEntryBase entry = _entries[i];
+                if (IsKey(
+                        entry,
+                        "FLIR",
+                        "Auto Exposure Sky Rejection"))
+                {
+                    continue;
+                }
+
                 if (TabFor(entry) == tab)
                 {
                     yield return entry;

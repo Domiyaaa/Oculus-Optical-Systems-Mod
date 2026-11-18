@@ -58,6 +58,8 @@ namespace SeeThroughAirframe
         public int PublishedLiveCount => _publishedLiveCount;
         public int PublishedLastKnownCount => _publishedLastKnownCount;
         public float LastPublishTime { get; private set; }
+        public float LastMarkerMaxHalf { get; private set; }
+        public float LastMarkerZoomScale { get; private set; }
 
         public int HeldCount
         {
@@ -192,6 +194,7 @@ namespace SeeThroughAirframe
             float maxScreenSize,
             float markerScale,
             float markerAspect,
+            float zoomScale,
             bool refreshCandidates)
         {
             if (!enabled ||
@@ -247,7 +250,8 @@ namespace SeeThroughAirframe
                 minScreenSize,
                 maxScreenSize,
                 markerScale,
-                markerAspect);
+                markerAspect,
+                zoomScale);
         }
 
         private void CollectCandidates(
@@ -496,7 +500,8 @@ namespace SeeThroughAirframe
             float minScreenSize,
             float maxScreenSize,
             float markerScale,
-            float markerAspect)
+            float markerAspect,
+            float zoomScale)
         {
             int limit = Mathf.Clamp(maxCount, 1, MaxTargets);
             int count = 0;
@@ -505,6 +510,13 @@ namespace SeeThroughAirframe
             float halfFovTan = Mathf.Tan(flirCamera.fieldOfView * 0.5f * Mathf.Deg2Rad);
             float aspect = Mathf.Max(flirCamera.aspect, 0.1f);
             float margin = Mathf.Clamp(viewportMargin, 0f, 0.2f);
+            float zoomedMaxHalf = Mathf.Clamp(
+                Mathf.Max(minScreenSize, maxScreenSize) *
+                Mathf.Max(1f, zoomScale / 4f),
+                maxScreenSize,
+                0.5f);
+            LastMarkerMaxHalf = zoomedMaxHalf;
+            LastMarkerZoomScale = zoomScale;
 
             for (int i = 0; i < _candidates.Count && count < limit; i++)
             {
@@ -576,8 +588,8 @@ namespace SeeThroughAirframe
                     {
                         baseHalf = Mathf.Clamp(
                             baseHalf,
-                            Mathf.Min(minScreenSize, maxScreenSize),
-                            Mathf.Max(minScreenSize, maxScreenSize));
+                            Mathf.Min(minScreenSize, zoomedMaxHalf),
+                            Mathf.Max(minScreenSize, zoomedMaxHalf));
                     }
                     else
                     {

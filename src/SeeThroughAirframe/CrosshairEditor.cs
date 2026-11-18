@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Text;
 using BepInEx;
 using BepInEx.Configuration;
 using NuclearOption.MissionEditorScripts;
@@ -70,6 +72,7 @@ namespace SeeThroughAirframe
         public string Name = "Default";
         public bool UseTargetColor = true;
         public float TargetScale = 1f;
+        [SerializeField]
         public List<CrosshairShape> Shapes = new List<CrosshairShape>();
     }
 
@@ -258,6 +261,7 @@ namespace SeeThroughAirframe
         private int _advancedF8Tab;
         private bool _editorSimpleMode = true;
         private string _presetName = "Default";
+        private string _presetSource = "built-in";
         private string _presetStatus = string.Empty;
         private string[] _presetFiles = new string[0];
         private GUIStyle _windowStyle;
@@ -585,14 +589,12 @@ namespace SeeThroughAirframe
 
             EnsureDirectories();
             LoadDefaultPreset();
+            EnsureDefaultPresetFile();
             RefreshPresetList();
             LoadWindowRect();
 
-            if (!string.IsNullOrEmpty(_pngPath.Value))
-            {
-                ReloadConfiguredPng(false);
-            }
-
+            // Custom PNG import is explicit. Do not let a stale PNG path
+            // replace the built-in marker composition on startup.
             RebuildMarkerTexture();
         }
 
@@ -653,6 +655,54 @@ namespace SeeThroughAirframe
             }
         }
         public bool IsOpen => _open;
+        public string ActivePresetName =>
+            _preset != null ? _preset.Name : "none";
+        public string ActivePresetSource => _presetSource;
+        public int ActiveShapeCount =>
+            _preset != null && _preset.Shapes != null
+                ? _preset.Shapes.Count
+                : 0;
+        public string ActiveShapeSummary
+        {
+            get
+            {
+                if (_preset == null || _preset.Shapes == null)
+                {
+                    return string.Empty;
+                }
+
+                StringBuilder builder = new StringBuilder(256);
+                for (int i = 0; i < _preset.Shapes.Count; i++)
+                {
+                    CrosshairShape shape = _preset.Shapes[i];
+                    if (shape == null)
+                    {
+                        continue;
+                    }
+
+                    if (builder.Length > 0)
+                    {
+                        builder.Append("; ");
+                    }
+
+                    builder.Append(i + 1).Append(':')
+                        .Append(GetShapeName(shape.Type))
+                        .Append(shape.Enabled ? "+" : "-")
+                        .Append(" size=").Append(shape.Size.ToString("0.00"))
+                        .Append(" w=").Append(shape.Width.ToString("0.00"))
+                        .Append(" h=").Append(shape.Height.ToString("0.00"))
+                        .Append(" border=").Append(shape.Border.ToString("0.000"))
+                        .Append(" gap=").Append(shape.Gap.ToString("0.00"))
+                        .Append(" off=").Append(shape.OffsetX.ToString("0.00"))
+                        .Append('/').Append(shape.OffsetY.ToString("0.00"))
+                        .Append(" rot=").Append(shape.Rotation.ToString("0"))
+                        .Append(" color=#")
+                        .Append(ColorUtility.ToHtmlStringRGBA(shape.Color));
+                }
+
+                return builder.ToString();
+            }
+        }
 
         public void GetCoffinMarkerSettings(CoffinMarkerSettings target)
         {
@@ -2772,7 +2822,7 @@ namespace SeeThroughAirframe
             GUILayout.BeginHorizontal();
             if (GUILayout.Button(new GUIContent(
                     "Reset Default",
-                    "Replace the current preset with the built-in default cross and dot.")))
+                    "Replace the current preset with the built-in Octagon, Ring, and Caret marker.")))
             {
                 LoadDefaultPreset();
                 MarkDirty();
@@ -2783,6 +2833,7 @@ namespace SeeThroughAirframe
                     "Remove every shape from the current preset.")))
             {
                 _preset.Shapes.Clear();
+                _presetSource = "edited";
                 _selectedShape = -1;
                 MarkDirty();
             }
@@ -3473,6 +3524,7 @@ namespace SeeThroughAirframe
         {
             CrosshairShape shape = NewShape(type);
             _preset.Shapes.Add(shape);
+            _presetSource = "edited";
             _selectedShape = _preset.Shapes.Count - 1;
             _shapePickerOpen = false;
             MarkDirty();
@@ -4496,7 +4548,7 @@ namespace SeeThroughAirframe
 
             try
             {
-                File.WriteAllText(path, JsonUtility.ToJson(_preset, true));
+                File.WriteAllText(path, BuildPresetJson(_preset));
                 _presetStatus = "Saved " + Path.GetFileName(path);
                 RefreshPresetList();
             }
@@ -4553,10 +4605,21 @@ namespace SeeThroughAirframe
                 }
 
                 NormalizePreset(preset);
+                if (preset.Shapes.Count == 0)
+                {
+                    LoadDefaultPreset();
+                    _presetStatus =
+                        "Preset had no shapes; loaded the built-in " +
+                        "Octagon/Ring/Caret marker.";
+                    MarkDirty();
+                    return;
+                }
+
                 _preset = preset;
                 _presetName = string.IsNullOrEmpty(preset.Name)
                     ? Path.GetFileNameWithoutExtension(path)
                     : preset.Name;
+                _presetSource = "preset";
                 _selectedShape = _preset.Shapes.Count > 0 ? 0 : -1;
                 _presetStatus = "Loaded " + Path.GetFileName(path);
                 MarkDirty();
@@ -4597,33 +4660,134 @@ namespace SeeThroughAirframe
             _preset = new CrosshairPreset
             {
                 Name = "Default",
-                UseTargetColor = true,
+                UseTargetColor = false,
                 Shapes = new List<CrosshairShape>
                 {
                     new CrosshairShape
                     {
-                        Type = (int)CrosshairShapeType.Cross,
+                        Type = (int)CrosshairShapeType.Octagon,
                         Enabled = true,
                         Size = 0.65f,
-                        Border = 0.05f,
+                        Width = 0.65f,
+                        Height = 0.65f,
+                        Border = 0.06f,
                         Gap = 0.18f,
                         Color = Color.white
                     },
                     new CrosshairShape
                     {
-                        Type = (int)CrosshairShapeType.Dot,
+                        Type = (int)CrosshairShapeType.Ring,
                         Enabled = true,
-                        Size = 0.1f,
-                        Width = 0.1f,
-                        Height = 0.1f,
-                        Border = 0.03f,
+                        Size = 0.65f,
+                        Width = 0.65f,
+                        Height = 0.65f,
+                        Border = 0.06f,
+                        Gap = 0.18f,
+                        Color = Color.white
+                    },
+                    new CrosshairShape
+                    {
+                        Type = (int)CrosshairShapeType.Caret,
+                        Enabled = true,
+                        Size = 0.65f,
+                        Width = 0.65f,
+                        Height = 0.65f,
+                        Border = 0.06f,
+                        Gap = 0.18f,
                         Color = Color.white
                     }
                 }
             };
 
             _presetName = "Default";
+            _presetSource = "built-in";
             _selectedShape = 0;
+        }
+
+        private void EnsureDefaultPresetFile()
+        {
+            try
+            {
+                EnsureDirectories();
+                string path = Path.Combine(
+                    PresetDirectory,
+                    "Default.json");
+                bool write = !File.Exists(path);
+                if (!write)
+                {
+                    string json = File.ReadAllText(path);
+                    write = json.IndexOf(
+                        "\"Shapes\"",
+                        StringComparison.Ordinal) < 0;
+                }
+
+                if (write)
+                {
+                    File.WriteAllText(
+                        path,
+                        BuildPresetJson(_preset));
+                }
+            }
+            catch (Exception exception)
+            {
+                _log(
+                    "Crosshair default preset seed failed: " +
+                    exception.Message);
+            }
+        }
+
+        private static string BuildPresetJson(CrosshairPreset preset)
+        {
+            if (preset == null)
+            {
+                return "{}";
+            }
+
+            StringBuilder builder = new StringBuilder(1024);
+            builder.Append("{\n");
+            builder.Append("    \"Name\": \"")
+                .Append(EscapeJsonString(preset.Name))
+                .Append("\",\n");
+            builder.Append("    \"UseTargetColor\": ")
+                .Append(preset.UseTargetColor ? "true" : "false")
+                .Append(",\n");
+            builder.Append("    \"TargetScale\": ")
+                .Append(preset.TargetScale.ToString(
+                    "0.######",
+                    CultureInfo.InvariantCulture))
+                .Append(",\n");
+            builder.Append("    \"Shapes\": [");
+            int count = preset.Shapes != null
+                ? preset.Shapes.Count
+                : 0;
+            for (int i = 0; i < count; i++)
+            {
+                CrosshairShape shape = preset.Shapes[i];
+                builder.Append(i > 0 ? ",\n" : "\n");
+                string shapeJson = shape != null
+                    ? JsonUtility.ToJson(shape, true)
+                    : "{}";
+                shapeJson = shapeJson
+                    .Replace("\r\n", "\n")
+                    .Replace("\n", "\n        ");
+                builder.Append("        ").Append(shapeJson);
+            }
+
+            if (count > 0)
+            {
+                builder.Append('\n');
+            }
+
+            builder.Append("    ]\n}");
+            return builder.ToString();
+        }
+
+        private static string EscapeJsonString(string value)
+        {
+            return string.IsNullOrEmpty(value)
+                ? string.Empty
+                : value.Replace("\\", "\\\\")
+                       .Replace("\"", "\\\"");
         }
 
         private void RefreshPresetList()
@@ -4693,6 +4857,7 @@ namespace SeeThroughAirframe
             };
 
             _presetName = _preset.Name;
+            _presetSource = "png";
             _selectedShape = 0;
             _presetStatus = "Imported " + Path.GetFileName(path);
             MarkDirty();

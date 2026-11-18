@@ -11,6 +11,10 @@ namespace SeeThroughAirframe
 
         private readonly Action<string> _log;
         private readonly float[] _samples = new float[MeterSize * MeterSize];
+        private readonly bool[] _skySamples =
+            new bool[MeterSize * MeterSize];
+        private readonly bool[] _effectSamples =
+            new bool[MeterSize * MeterSize];
         private RenderTexture _downsample;
         private RenderTexture _meter;
         private bool _requestPending;
@@ -19,9 +23,13 @@ namespace SeeThroughAirframe
         private bool _hasResult;
         private float _requestStarted;
         private float _lastLuma;
+        private float _sceneLuma;
         private float _lastUpdateTime;
         private string _lastError = string.Empty;
         private bool _errorLogged;
+        private int _skySampleCount;
+        private int _effectSampleCount;
+        private int _sceneSampleCount;
 
         public FlirMetering(Action<string> log)
         {
@@ -30,12 +38,21 @@ namespace SeeThroughAirframe
 
         public bool HasResult => _hasResult;
         public float LastLuma => _lastLuma;
+        public float SceneLuma => _sceneLuma;
         public float LastUpdateTime => _lastUpdateTime;
         public string LastError => _lastError;
         public bool IsUnsupported => _unsupported;
         public RenderTexture MeterTexture => _meter;
         public float[] LumaSamples => _samples;
+        public bool[] SkySamples => _skySamples;
+        public bool[] EffectSamples => _effectSamples;
         public int SampleSize => MeterSize;
+        public int SkySampleCount => _skySampleCount;
+        public int EffectSampleCount => _effectSampleCount;
+        public int SceneSampleCount => _sceneSampleCount;
+        public float SkyFraction => SampleSize > 0
+            ? _skySampleCount / (float)(MeterSize * MeterSize)
+            : 0f;
 
         public void Request(RenderTexture source)
         {
@@ -116,8 +133,17 @@ namespace SeeThroughAirframe
         {
             _hasResult = false;
             _lastLuma = 0f;
+            _sceneLuma = 0f;
             _lastUpdateTime = 0f;
             _lastError = string.Empty;
+            _skySampleCount = 0;
+            _effectSampleCount = 0;
+            _sceneSampleCount = 0;
+            for (int i = 0; i < _skySamples.Length; i++)
+            {
+                _skySamples[i] = false;
+                _effectSamples[i] = false;
+            }
         }
 
         public void Dispose()
@@ -163,25 +189,56 @@ namespace SeeThroughAirframe
                 }
 
                 double lumaSum = 0.0;
+                double sceneLumaSum = 0.0;
                 int sampleCount = 0;
+                int skyCount = 0;
+                int effectCount = 0;
+                int sceneCount = 0;
                 for (int y = 0; y < height; y++)
                 {
                     for (int x = 0; x < width; x++)
                     {
-                        int index = (y * width + x) * 4;
+                        int sampleIndex = y * width + x;
+                        int index = sampleIndex * 4;
                         float r = data[index] / 255f;
                         float g = data[index + 1] / 255f;
                         float b = data[index + 2] / 255f;
+                        float a = data[index + 3] / 255f;
                         float luma = 0.299f * r + 0.587f * g + 0.114f * b;
-                        _samples[y * width + x] = luma;
+                        float peak = Mathf.Max(r, Mathf.Max(g, b));
+                        bool sky = peak < 0.01f;
+                        bool effect = !sky && a < 0.5f && peak > 0.01f;
+                        _samples[sampleIndex] = luma;
+                        _skySamples[sampleIndex] = sky;
+                        _effectSamples[sampleIndex] = effect;
                         lumaSum += luma;
                         sampleCount++;
+                        if (sky)
+                        {
+                            skyCount++;
+                        }
+                        else
+                        {
+                            sceneLumaSum += luma;
+                            sceneCount++;
+                        }
+
+                        if (effect)
+                        {
+                            effectCount++;
+                        }
                     }
                 }
 
                 if (sampleCount > 0)
                 {
                     _lastLuma = (float)(lumaSum / sampleCount);
+                    _sceneLuma = sceneCount > 0
+                        ? (float)(sceneLumaSum / sceneCount)
+                        : 0f;
+                    _skySampleCount = skyCount;
+                    _effectSampleCount = effectCount;
+                    _sceneSampleCount = sceneCount;
                     _hasResult = true;
                     _lastUpdateTime = Time.unscaledTime;
                     _lastError = string.Empty;

@@ -9,7 +9,8 @@ public static class BuildSeeThroughAirframeBundle
     {
         "Assets/SeeThroughAirframe/PilotVisionFeed.shader",
         "Assets/SeeThroughAirframe/TargetMask.shader",
-        "Assets/SeeThroughAirframe/CanopyDeadPixel.shader"
+        "Assets/SeeThroughAirframe/CanopyDeadPixel.shader",
+        "Assets/SeeThroughAirframe/ThermalEffectMask.shader"
     };
 
     [MenuItem("Tools/See-Through Airframe/Build Shader Bundle (D3D11)")]

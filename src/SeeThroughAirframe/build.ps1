@@ -16,7 +16,7 @@ $sourceRoot = Split-Path $PSScriptRoot -Parent
 $repoRoot = Split-Path $sourceRoot -Parent
 $shaderProject = Join-Path $sourceRoot "SeeThroughAirframeShader"
 $isVulkan = $GraphicsApi -eq "Vulkan"
-$packageVersion = "6.7.0-beta.3"
+$packageVersion = "6.7.0-beta.8"
 
 if ($isVulkan) {
     $shaderFolder = "Build-Vulkan"

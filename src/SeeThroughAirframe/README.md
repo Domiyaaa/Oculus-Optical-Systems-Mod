@@ -2,19 +2,38 @@
 
 Nuclear Option BepInEx mod that adds a helmet-projected FLIR display with angular HMD sizing, configurable cockpit see-through modes, feed-metered single-target auto exposure, visual IR glow, target outlines, a true mesh-contour renderer, a target-tracking targeting pod HUD, turret gimbal limits and plan view, and a full in-game settings and crosshair editor.
 
-**Version:** 6.7.0-beta.3  
+**Version:** 6.7.0-beta.8  
 **Game:** Nuclear Option 0.34.6  
 **Loader:** BepInEx 5.4.x (x64)  
 **Tested with:** Unity 2022.3.62f2 / URP 14.0.12
 
-### 6.7.0-beta.3 highlights
+### 6.7.0-beta.8 highlights
 
-- **Moving-silhouette fix:** the target mask now re-renders against the current feed camera every feed frame. The slower `Contour Mask Update Rate` only refreshes unit membership and LOS, so silhouettes no longer freeze or trail while the player or targets move.
-- **Crosshair alignment fix:** target crosshairs publish immediately before the feed camera renders, using the same camera matrices as the FLIR image.
-- **LOS stability:** silhouette LOS is cached for a short hold, own-aircraft hits are skipped, and ground targets are sampled above their pivot. This prevents transient terrain/airframe hits from blanking the whole silhouette layer.
-- **Diagnostics:** F11 and JSON reports now show mask collect/render age, LOS rejection breakdown, and published/live/last-known crosshair counts.
-- **Performance profile:** the profile now uses a 15 Hz target-mask collect rate while mask rendering stays at feed rate.
-- **Target selector restored:** beta.1 alpha-only marker suppression is removed. Base HUD markers and mod markers may duplicate until a safe dedup path exists.
+- **Shattered-aircraft fire fixed:** `airFire1Smoke`, `airFire1Flames`,
+  `fire_ammo`, `fire_med`, `fire_ufo`, and `smoulder` effects from broken-apart
+  aircraft are excluded from the HMD mask and remain normal scene fire. The
+  large white supernova no longer appears after an aircraft shatters.
+- **Heat-blur size gate:** engine heat blur is skipped by the mask when its
+  projected screen size exceeds `Effect Mask Max Heat Blur Size` (default
+  0.75), so close-range heat blur stays normal instead of covering the feed.
+- **FOV-aware projected size:** the mask size metric now includes the feed
+  camera FOV, so close fire/heat-blur quads are measured correctly.
+- **Deduplicated diagnostics:** effect names in F11/JSON reports are unique and
+  show up to 16 sources.
+
+### 6.7.0-beta.7 highlights
+
+- **Hollow/square smoke fixed:** alpha-shaped smoke now uses its texture alpha silhouette instead of multiplying alpha by dark RGB. Additive flames use RGB shape. The correct `mainTexture`/`_MainTex` is preferred over detail maps.
+- **Adaptive effect-mask resolution:** the mask renders at half feed resolution below roughly 4x zoom and full feed resolution above roughly 5x zoom, keeping high-zoom effects sharp.
+- **Damage/missile smoke excluded:** damage, missile, rocket, explosion, flare, and chaff smoke stays as normal scene smoke by default instead of becoming a giant HMD thermal blob. `Effect Mask Damage/Missile Smoke` opts back in.
+- **HMD-only thermal effect mask:** smoke, afterburner flames, heat haze, contrails, air wake, and KROP effects are drawn as a soft feed-only silhouette. Hot and cold effects use separate mask channels: wingtip vortices, air wake, contrails, and cool smoke invert polarity instead of being forced hot.
+- **10 km effect range:** effects fade from 9 km and are hidden beyond 10 km.
+- **KROP support:** KROP 1.1.2 contrails, air wake, smoke, fireballs, and related effects are supported; trail and line renderers are included in addition to particles and meshes.
+- **Own-aircraft policy:** own afterburner and heat haze appear in the HMD; own smoke and fire stay hidden while FLIR is active.
+- **Zoom diagnostics:** F11 and JSON reports show requested zoom, base FOV, feed FOV, effective zoom, and FOV clamp state. Requested zoom is clamped to the achievable feed FOV.
+- **Marker zoom:** target markers grow with world size and zoom instead of stopping at the fixed 0.14 screen-size clamp.
+- **Diagnostics:** F11 and JSON reports include effect-mask texture/shape summaries, excluded-source names, hidden-mesh counts, mask resolution, KROP effect names, and crosshair source/default data.
+- **Carried beta.6 fixes:** sky-independent auto exposure, crosshair shape reporting, preset fallback, and target-mask/crosshair feed-camera timing remain.
 
 ### 6.5.0 highlights
 
@@ -729,17 +748,18 @@ All other See-Through Airframe config entries are hidden from Configuration Mana
 - **Auto Exposure** meters the actual FLIR feed and targets **final displayed brightness** after tone and polarity. Day/Night presets capture and apply complete FLIR looks; testers can tune and capture their own defaults.
 - **Auto Exposure Brightness Target** sets the final signal brightness the AE loop aims for. Higher is brighter; lower protects highlights.
 - **Auto Exposure Metering Region** - Full Frame, Center 50%, or Spot 25%. The active region is outlined in the debug view.
-- **Auto Exposure Sky Rejection** sets the minimum fraction of the darkest metered samples ignored. It keeps the cold FLIR sky from raising exposure. Adaptive sky rejection can raise this further when a large sky cluster is detected.
-- **Sky-dominant fallback:** when most of the view is sky, auto exposure uses a neutral sky target instead of the normal scene brightness target. This is what keeps BHOT from railing at maximum gain when looking into the sky.
-- **Auto Exposure Metering** - Feed uses the actual render texture; Ambient is a fallback lighting estimate and disables region/sky-rejection weighting.
+- **Sky-independent Auto Exposure:** feed metering identifies sky from near-black raw feed RGB and excludes it entirely. When the metering region contains only sky, the AE loop holds the last scene exposure instead of moving EV.
+- **Auto Exposure Sky Rejection** is a legacy config key; it is retained only for compatibility and no longer affects metering.
+- **Hot Effects** draws afterburners, heat haze, smoke, contrails, air-wake particles, and KROP effects as a soft HMD-only thermal mask. They render white in White Hot and black in Black Hot, fade from 9 km, and are hidden beyond 10 km. `Effect Fade Out` controls the post-emission tail.
+- **Auto Exposure Metering** - Feed uses the actual render texture; Ambient is a fallback lighting estimate.
 - **Auto Exposure Speed / Deadband / Update Rate** control the adaptive response. There are no user exposure limits; only a very wide internal safety clamp.
 - **Auto Exposure Gain** is a manual multiplier applied **after** auto exposure. **Exposure Compensation** is a manual EV trim applied after auto exposure. Both work with auto exposure on or off and are ignored by the AE loop.
-- **Auto Exposure Debug** shows the meter thumbnail, region outline, raw and final brightness, sky fraction, effective sky trim, scene/sky target mode, EV clamp state, sample count, polarity, EV, manual gain, and final exposure.
+- **Auto Exposure Debug** shows the meter thumbnail, region outline, raw and final brightness, sky mask fraction, scene/effect sample counts, sky-hold state, EV clamp state, polarity, EV, manual gain, and final exposure.
 - FLIR Gain/Contrast/Brightness/Gamma shape the tone curve. Because AE targets final brightness, it will partly compensate average brightness changes from those controls while it is enabled. Use Auto Exposure Gain as the post-AE brightness trim.
 
 ### Day/Night presets
 
-F10 > FLIR has **Apply Day**, **Apply Night**, **Capture Day**, **Capture Night**, and **Reset Day/Night Defaults**. The shipped Day and Night snapshots are the factory defaults; **Reset Day/Night Defaults** restores them without touching saved preset names. A preset captures the full FLIR look: auto exposure, brightness target, metering, sky rejection, exposure compensation, gains, tone, black level, noise, scanlines, HMD opacity, polarity, and FLIR color. Testers tune the feed, click Capture, and their Day/Night defaults persist. The **Preset Day Key** and **Preset Night Key** are in Controls and default to unbound.
+F10 > FLIR has **Apply Day**, **Apply Night**, **Capture Day**, **Capture Night**, and **Reset Day/Night Defaults**. The shipped Day and Night snapshots are the factory defaults; **Reset Day/Night Defaults** restores them without touching saved preset names. A preset captures the full FLIR look: auto exposure, brightness target, metering, exposure compensation, gains, tone, black level, noise, scanlines, HMD opacity, polarity, and FLIR color. Testers tune the feed, click Capture, and their Day/Night defaults persist. The **Preset Day Key** and **Preset Night Key** are in Controls and default to unbound.
 
 The FLIR feed is a second scene render. It is inherently more expensive than FLIR off.
 
@@ -1035,7 +1055,7 @@ Bindings are in the F10 **Controls** tab and in the plugin `.cfg` file. The lega
 - **Performance** shows a labeled frame-time graph (last ~600 frames), target/spike/average lines, 10-second vs session spike counts, 1% low, max frame, GC state, subsystem timing bars, and a spike log with scene/FLIR/IR context.
 - **Render/RT** shows FLIR, contour, thermal mask, meter, and feed-display sizes, adaptive scale, shader state, and isolation counts.
 - Buttons: Export JSON Report, Copy Path, Reset FLIR Tone, toggle AE Debug, Clear Trace.
-- The Auto Exposure tab can adjust sky rejection, clear the AE trace, toggle AE Debug, and reset the FLIR tone.
+- The Auto Exposure tab shows sky mask fraction, scene/effect samples, sky-hold state, clears the AE trace, toggles AE Debug, and resets the FLIR tone.
 - The Turrets tab shows each turret's box, plot, marker rectangle, normalized position, computed limits, raw traverse range, raw elevation limits, raw angles, commanded aim, aim error, command/turret speeds, COINCIDENCE/LIMITS flags, command space, and full-traverse state.
 - **Capture Turret Limits + Export JSON** logs the raw and computed values for each turret and exports a self-test report.
 - **Export JSON Report** is also available in F10 > Advanced.
@@ -1109,7 +1129,7 @@ The FLIR camera runs in lockstep with the game to preserve the render texture. T
 - Tune **Auto Exposure Brightness Target** first.
 - Then tune FLIR Intensity, Gain, Contrast, Brightness, Gamma, and Black Level.
 - Use **Auto Exposure Gain** and **Exposure Compensation** as manual trims after auto exposure.
-- If the sky is in view and exposure swings, increase **Auto Exposure Sky Rejection** and confirm the meter region in **Auto Exposure Debug**.
+- If the sky is in view, confirm **Sky Hold** is active in **Auto Exposure Debug**. Sky is excluded from metering automatically in beta.4.
 - If auto exposure hunts, increase **Auto Exposure Deadband** or lower **Auto Exposure Speed**.
 
 **Night image is too noisy or clips**

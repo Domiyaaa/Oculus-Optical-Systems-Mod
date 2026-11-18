@@ -20,11 +20,11 @@ namespace SeeThroughAirframe
         public const string Name = "See-Through Airframe";
 #if STA_VULKAN
         public const string Version = "6.7.0";
-        public const string BuildLabel = "6.7.0-beta.3 Vulkan";
+        public const string BuildLabel = "6.7.0-beta.8 Vulkan";
         public const bool IsVulkanBuild = true;
 #else
         public const string Version = "6.7.0";
-        public const string BuildLabel = "6.7.0-beta.3";
+        public const string BuildLabel = "6.7.0-beta.8";
         public const bool IsVulkanBuild = false;
 #endif
 
@@ -157,6 +157,10 @@ namespace SeeThroughAirframe
         private ConfigEntry<bool> _targetMaskRequireLos;
         private ConfigEntry<bool> _irMaskPreview;
         private ConfigEntry<bool> _irMaskFlipY;
+        private ConfigEntry<bool> _hotEffects;
+        private ConfigEntry<float> _effectFadeOut;
+        private ConfigEntry<bool> _effectMaskDamageSmoke;
+        private ConfigEntry<float> _effectMaskMaxHeatBlurSize;
         private ConfigEntry<float> _flirGain;
         private ConfigEntry<float> _flirContrast;
         private ConfigEntry<float> _flirBrightness;
@@ -464,6 +468,7 @@ namespace SeeThroughAirframe
         private ConfigEntry<float> _targetMinScreenSize;
         private ConfigEntry<float> _targetMaxScreenSize;
         private ConfigEntry<TargetOutlineStyle> _targetStyle;
+        private ConfigEntry<int> _targetMarkerDefaultRevision;
         private ConfigEntry<TargetContourScope> _targetContourScope;
         private ConfigEntry<bool> _targetContourOverlay;
         private ConfigEntry<Color> _targetContourColor;
@@ -620,6 +625,7 @@ namespace SeeThroughAirframe
         private Shader _feedShader;
         private Shader _targetMaskShader;
         private Shader _canopyDeadPixelShader;
+        private Shader _effectMaskShader;
 
         private TargetMaskRenderer _targetMask;
         private readonly List<Unit> _targetMaskSilhouetteUnits =
@@ -679,6 +685,7 @@ namespace SeeThroughAirframe
 
         private FlirFeedQuad _feedQuad;
         private FlirCameraRig _flirRig;
+        private ThermalEffectMask _thermalEffectMask;
         private OwnAircraftIsolation _isolation;
         private TargetOutlineTracker _outlineTracker;
         private TurretGimbalTracker _turretGimbal;
@@ -826,12 +833,12 @@ namespace SeeThroughAirframe
         private float _autoExposureSkyFraction;
         private float _autoExposureSkyTrim;
         private bool _autoExposureSkyDominant;
+        private bool _autoExposureSkyHold;
         private bool _autoExposureTargetClamped;
         private FlirPolarity _autoExposureLastPolarity;
         private bool _autoExposurePolarityKnown;
         private const float AutoExposureMinEv = -6f;
         private const float AutoExposureMaxEv = 8f;
-        private const float AutoExposureSkyTarget = 0.5f;
         private readonly float[] _meterLumaScratch = new float[32 * 32];
         private readonly float[] _meterWeightScratch = new float[32 * 32];
         private readonly List<AutoExposureTraceSample> _autoExposureTrace =
@@ -872,6 +879,9 @@ namespace SeeThroughAirframe
 
         private string _feedDiagCamera = "none";
         private float _feedDiagSensorFov;
+        private float _feedEffectiveZoom = 1f;
+        private float _feedBaseFov;
+        private bool _zoomFovClamped;
         private float _feedDiagHmdWidth;
         private float _feedDiagHmdHeight;
         private int _feedDiagWidthPixels;
@@ -962,6 +972,8 @@ namespace SeeThroughAirframe
         private bool _nightVisionWasEnabled;
         private bool _nightVisionSuppressed;
 
+        private bool _kropDetected;
+        private string _kropVersion = "-";
         private float _notificationTimer;
         private string _notificationText = string.Empty;
         private GUIStyle _notificationStyle;
@@ -973,6 +985,7 @@ namespace SeeThroughAirframe
         private void Awake()
         {
             RemoveObsoleteCanopyGridsFolder();
+            DetectKrop();
             bool configExistedAtLoad = File.Exists(Config.ConfigFilePath);
             _configExistedAtLoad = configExistedAtLoad;
             try
@@ -1026,6 +1039,7 @@ namespace SeeThroughAirframe
             MigrateAdaptiveFpsDefault();
             NormalizeStartupEffectConfig();
             MigratePodDefaults();
+            MigrateTargetMarkerDefault();
 #if STA_VULKAN
             ApplyVulkanPerformanceProfileIfNeeded();
 #endif
@@ -1084,6 +1098,7 @@ namespace SeeThroughAirframe
             _coffinHitmarkers = new CoffinHitmarkerTracker();
             _coffinNotches = new CoffinNotchTracker();
             _flirRig = new FlirCameraRig();
+            _thermalEffectMask = new ThermalEffectMask(_effectMaskShader);
             _flirMetering = new FlirMetering(
                 message =>
                 {
@@ -1228,8 +1243,34 @@ namespace SeeThroughAirframe
             Logger.LogInfo(
                 "FLIR feed shader: " + (_feedShader != null ? _feedShader.name : "missing"));
             Logger.LogInfo(
+                "Thermal effect mask shader: " +
+                (_effectMaskShader != null
+                    ? _effectMaskShader.name
+                    : "missing"));
+            Logger.LogInfo(
                 "Graphics API: " + SystemInfo.graphicsDeviceVersion +
                 " supported=" + (_feedShader != null && _feedShader.isSupported));
+        }
+
+        private void DetectKrop()
+        {
+            try
+            {
+                string[] files = Directory.GetFiles(
+                    Paths.PluginPath,
+                    "KROP-*.dll",
+                    SearchOption.AllDirectories);
+                _kropDetected = files.Length > 0;
+                if (_kropDetected)
+                {
+                    _kropVersion = Path.GetFileName(files[0]);
+                }
+            }
+            catch
+            {
+                _kropDetected = false;
+                _kropVersion = "-";
+            }
         }
 
         private void BindConfiguration()
@@ -1737,6 +1778,34 @@ namespace SeeThroughAirframe
                 false,
                 "Flip the IR silhouette mask vertically if it appears mirrored.");
 
+            _hotEffects = Config.Bind(
+                "FLIR",
+                "Hot Effects",
+                true,
+                "Show afterburners, heat haze, smoke, contrails, air wake, and KROP effects only in the HMD FLIR view. Hot effects are white in White Hot and black in Black Hot. Wingtip vortices, air wake, contrails, and cool smoke are cold: black in White Hot and white in Black Hot. Effects fade out from 9 km and are hidden beyond 10 km.");
+
+            _effectFadeOut = Config.Bind(
+                "FLIR",
+                "Effect Fade Out",
+                1.5f,
+                new ConfigDescription(
+                    "Seconds for smoke, contrails, and other effect masks to fade after emission stops.",
+                    new AcceptableValueRange<float>(0.1f, 6f)));
+
+            _effectMaskDamageSmoke = Config.Bind(
+                "FLIR",
+                "Effect Mask Damage/Missile Smoke",
+                false,
+                "Include damage, missile, rocket, explosion, flare, and chaff smoke in the HMD thermal effect mask. Off leaves those effects as normal scene smoke so they do not become giant HMD blobs.");
+
+            _effectMaskMaxHeatBlurSize = Config.Bind(
+                "FLIR",
+                "Effect Mask Max Heat Blur Size",
+                0.75f,
+                new ConfigDescription(
+                    "Projected screen size at which engine heat blur is skipped by the HMD effect mask. Larger values let more of the heat blur be masked; smaller values keep only distant heat blur in the mask.",
+                    new AcceptableValueRange<float>(0.1f, 4f)));
+
             _flirGain = Config.Bind(
                 "FLIR",
                 "FLIR Gain",
@@ -1862,11 +1931,9 @@ namespace SeeThroughAirframe
             _autoExposureBlackSkyTrim = Config.Bind(
                 "FLIR",
                 "Auto Exposure Sky Rejection",
-                0.35f,
+                0f,
                 new ConfigDescription(
-                    "Minimum fraction of the darkest feed samples ignored by metering. " +
-                    "Automatic sky rejection can raise this further when a large cold sky " +
-                    "cluster is detected.",
+                    "Legacy setting retained for config compatibility. Sky is now excluded by the FLIR feed coverage mask, so this value no longer affects auto exposure.",
                     new AcceptableValueRange<float>(0f, 0.8f)));
 
             _autoExposureDebug = Config.Bind(
@@ -2747,8 +2814,14 @@ namespace SeeThroughAirframe
             _targetStyle = Config.Bind(
                 "Targets",
                 "Target Outline Style",
-                TargetOutlineStyle.CornerBrackets,
+                TargetOutlineStyle.CustomTexture,
                 "CornerBrackets, Box, Crosshair, Circle, Diamond, Chevron, Dot, CustomTexture, or Contour.");
+
+            _targetMarkerDefaultRevision = Config.Bind(
+                "Targets",
+                "Target Marker Default Revision",
+                0,
+                "Internal migration revision for the built-in Octagon/Ring/Caret marker.");
 
             _targetContourScope = Config.Bind(
                 "Targets",
@@ -4951,6 +5024,27 @@ namespace SeeThroughAirframe
             }
         }
 
+        private void MigrateTargetMarkerDefault()
+        {
+            if (_targetMarkerDefaultRevision == null ||
+                _targetMarkerDefaultRevision.Value >= 1)
+            {
+                return;
+            }
+
+            if (_targetStyle != null &&
+                _targetStyle.Value == TargetOutlineStyle.CornerBrackets)
+            {
+                _targetStyle.Value = TargetOutlineStyle.CustomTexture;
+                Logger.LogInfo(
+                    "Default target marker migrated to the built-in " +
+                    "Octagon/Ring/Caret CustomTexture marker.");
+            }
+
+            _targetMarkerDefaultRevision.Value = 1;
+            Config.Save();
+        }
+
         private void MigratePodDefaults()
         {
             bool changed = false;
@@ -5322,7 +5416,7 @@ namespace SeeThroughAirframe
             _targetMaxCount.Value = 12;
             _targetContourMaxTargets.Value = 8;
             _targetContourResolutionScale.Value = 0.5f;
-            _targetStyle.Value = TargetOutlineStyle.CornerBrackets;
+            _targetStyle.Value = TargetOutlineStyle.CustomTexture;
             _autoExposureUpdateRate.Value = 0.75f;
             _startupEffect.Value = StartupEffect.Instant;
             Config.Save();
@@ -6228,6 +6322,10 @@ namespace SeeThroughAirframe
                     {
                         _canopyDeadPixelShader = shader;
                     }
+                    else if (shader.name == "SeeThroughAirframe/ThermalEffectMask")
+                    {
+                        _effectMaskShader = shader;
+                    }
                 }
 
                 if (_feedShader == null)
@@ -6287,8 +6385,11 @@ namespace SeeThroughAirframe
 
             _feedShader = null;
             _targetMaskShader = null;
+            _canopyDeadPixelShader = null;
+            _effectMaskShader = null;
             LoadShaderBundle();
             _targetMask?.Ensure(_targetMaskShader);
+            _thermalEffectMask?.SetShader(_effectMaskShader);
         }
 
         private void LoadGimbalFontAtlas()
@@ -7420,6 +7521,7 @@ namespace SeeThroughAirframe
                     }
 
                     RenderTargetMask(context);
+                    _thermalEffectMask?.RenderMask(camera);
                 }
             }
 
@@ -9205,6 +9307,7 @@ namespace SeeThroughAirframe
             _isolation.Restore();
             RestoreCameraMasks();
             _outlineTracker.Reset();
+            _thermalEffectMask?.Restore();
             _targetMask?.SetActive(false);
             Shader.SetGlobalFloat(PilotVisionGlobals.TargetMaskActive, 0f);
             _targetMaskLosCache.Clear();
@@ -9289,6 +9392,7 @@ namespace SeeThroughAirframe
 
             HandleZoom(allowInput);
             UpdateExposureEstimate();
+            UpdateThermalEffectMask();
             _isolation.SetHideWeapons(_hideOwnWeapons.Value);
             _isolationRefreshTimer -= Time.unscaledDeltaTime;
             if (_isolationRefreshTimer <= 0f)
@@ -9457,6 +9561,17 @@ namespace SeeThroughAirframe
                     podOutput.Rotation,
                     podOutput.FieldOfView);
             }
+
+            float actualFeedFov = _flirRig.Camera != null
+                ? _flirRig.Camera.fieldOfView
+                : 0f;
+            float feedBaseFov = _targetingPodActive
+                ? GetPodBaseFov()
+                : sensorFov;
+            _feedBaseFov = feedBaseFov;
+            _feedEffectiveZoom = actualFeedFov > 0.01f
+                ? feedBaseFov / actualFeedFov
+                : _zoom;
 
             float frameMs = Mathf.Clamp(
                 Time.unscaledDeltaTime * 1000f,
@@ -9680,13 +9795,20 @@ namespace SeeThroughAirframe
                 _zoomHoldTime = Mathf.Max(0f, _zoomHoldTime - deltaTime * 2f);
             }
 
-            _zoomTarget = Mathf.Clamp(_zoomTarget, 1f, Mathf.Max(_maxZoom, 1f));
+            float baseFov = GetFlirBaseFov();
+            float maxByFov = Mathf.Max(1f, baseFov / 0.5f);
+            float effectiveMax = Mathf.Min(
+                Mathf.Max(_maxZoom, 1f),
+                maxByFov);
+            _zoomFovClamped =
+                effectiveMax < Mathf.Max(_maxZoom, 1f) - 0.01f;
+            _zoomTarget = Mathf.Clamp(_zoomTarget, 1f, effectiveMax);
             float smoothing = Mathf.Max(_zoomSmoothing.Value, 0.01f);
             _zoom = Mathf.Lerp(
                 _zoom,
                 _zoomTarget,
                 1f - Mathf.Exp(-smoothing * deltaTime));
-            _zoom = Mathf.Clamp(_zoom, 1f, Mathf.Max(_maxZoom, 1f));
+            _zoom = Mathf.Clamp(_zoom, 1f, effectiveMax);
         }
 
         private void HandlePodZoom(bool allowInput, float deltaTime)
@@ -10074,6 +10196,7 @@ namespace SeeThroughAirframe
             {
                 _visionStatus = "CCTV";
                 _autoExposureStatus = "CCTV";
+                _autoExposureSkyHold = false;
                 return;
             }
 
@@ -10131,12 +10254,21 @@ namespace SeeThroughAirframe
             _autoExposureEffectiveTarget = target;
             float desiredEv;
             float measuredSignal;
+            bool hasSceneSamples = false;
             if (feedMetering &&
                 _flirMetering != null &&
                 _flirMetering.HasResult)
             {
-                desiredEv = ComputeFeedExposureEv(target, out measuredSignal);
-                _sceneLumaEstimate = Mathf.Max(_flirMetering.LastLuma, 0.0001f);
+                desiredEv = ComputeFeedExposureEv(
+                    target,
+                    out measuredSignal,
+                    out hasSceneSamples);
+                if (hasSceneSamples)
+                {
+                    _sceneLumaEstimate = Mathf.Max(
+                        _flirMetering.SceneLuma,
+                        0.0001f);
+                }
             }
             else
             {
@@ -10205,6 +10337,11 @@ namespace SeeThroughAirframe
                 manualGain,
                 compensation);
             _visionStatus = "FLIR AE " + (auto ? "ON" : "OFF");
+            if (auto && _autoExposureSkyHold)
+            {
+                _visionStatus = "FLIR AE SKY HOLD";
+            }
+
             AppendAutoExposureTrace(
                 feedMetering,
                 target,
@@ -10214,6 +10351,7 @@ namespace SeeThroughAirframe
 
         private void UpdateLightAmpExposure()
         {
+            _autoExposureSkyHold = false;
             float interval = Mathf.Clamp(
                 _lightAmpUpdateInterval.Value,
                 0.25f,
@@ -10355,7 +10493,9 @@ namespace SeeThroughAirframe
                 SkyFraction = _autoExposureSkyFraction,
                 SkyTrim = _autoExposureSkyTrim,
                 SkyDominant = _autoExposureSkyDominant,
-                TargetMode = _autoExposureSkyDominant ? "SKY" : "SCENE",
+                TargetMode = _autoExposureSkyHold
+                    ? "SKY HOLD"
+                    : _autoExposureSkyDominant ? "SKY" : "SCENE",
                 Clamped = _autoExposureTargetClamped,
                 SignalPre = _autoExposureMeasuredPrePolarity,
                 SignalPost = _autoExposureMeasuredSignal,
@@ -10374,15 +10514,18 @@ namespace SeeThroughAirframe
 
         private float ComputeFeedExposureEv(
             float target,
-            out float measuredSignal)
+            out float measuredSignal,
+            out bool hasSceneSamples)
         {
             measuredSignal = target;
+            hasSceneSamples = false;
             _autoExposureIncludedSamples = 0;
             _autoExposureBlackCutoff = 0f;
             _autoExposureMeasuredPrePolarity = 0f;
             _autoExposureSkyFraction = 0f;
             _autoExposureSkyTrim = 0f;
             _autoExposureSkyDominant = false;
+            _autoExposureSkyHold = false;
             _autoExposureTargetClamped = false;
 
             if (_flirMetering == null ||
@@ -10393,6 +10536,7 @@ namespace SeeThroughAirframe
             }
 
             float[] samples = _flirMetering.LumaSamples;
+            bool[] skySamples = _flirMetering.SkySamples;
             int size = _flirMetering.SampleSize;
             int available = size * size;
             if (samples == null || samples.Length < available)
@@ -10401,12 +10545,23 @@ namespace SeeThroughAirframe
             }
 
             int count = 0;
+            int skyCount = 0;
             for (int y = 0; y < size; y++)
             {
                 float ny = (y + 0.5f) / size * 2f - 1f;
                 for (int x = 0; x < size; x++)
                 {
-                    float raw = samples[y * size + x];
+                    int sampleIndex = y * size + x;
+                    bool sky = skySamples != null &&
+                               sampleIndex < skySamples.Length &&
+                               skySamples[sampleIndex];
+                    if (sky)
+                    {
+                        skyCount++;
+                        continue;
+                    }
+
+                    float raw = samples[sampleIndex];
                     float nx = (x + 0.5f) / size * 2f - 1f;
                     float weight = GetMeteringRegionWeight(nx, ny);
                     if (weight <= 0.0001f)
@@ -10420,118 +10575,42 @@ namespace SeeThroughAirframe
                 }
             }
 
-            if (count == 0)
-            {
-                for (int i = 0; i < available; i++)
-                {
-                    _meterLumaScratch[count] = samples[i];
-                    _meterWeightScratch[count] = 1f;
-                    count++;
-                }
-            }
+            _autoExposureSkyFraction = available > 0
+                ? Mathf.Clamp01(skyCount / (float)available)
+                : 0f;
 
             if (count == 0)
             {
-                return ComputeAmbientExposureEv(
-                    Mathf.Max(EstimateAmbientLuma(), 0.0001f),
-                    target,
-                    out measuredSignal);
+                // The whole metering region is sky. Hold the last exposure
+                // instead of letting a bright or dark sky drive the AE loop.
+                _autoExposureSkyDominant = true;
+                _autoExposureSkyHold = true;
+                _autoExposureSkyTrim = 0f;
+                return _autoExposureRuntimeEv;
             }
 
+            hasSceneSamples = true;
+            _autoExposureSkyDominant = skyCount > count;
             Array.Sort(
                 _meterLumaScratch,
                 _meterWeightScratch,
                 0,
                 count);
 
-            int p10Index = Mathf.Clamp(
-                Mathf.FloorToInt(count * 0.1f),
-                0,
-                Mathf.Max(0, count - 1));
-            int p50Index = Mathf.Clamp(
-                count / 2,
-                0,
-                Mathf.Max(0, count - 1));
-            float p10 = _meterLumaScratch[p10Index];
-            float p50 = _meterLumaScratch[p50Index];
-            float darkThreshold = Mathf.Clamp(
-                p10 + (p50 - p10) * 0.18f,
-                0.005f,
-                0.25f);
-            int darkCount = 0;
-            while (darkCount < count &&
-                   _meterLumaScratch[darkCount] <= darkThreshold)
-            {
-                darkCount++;
-            }
-
-            float darkFraction = count > 0
-                ? darkCount / (float)count
-                : 0f;
-            int baseTrim = Mathf.FloorToInt(
-                count * Mathf.Clamp01(
-                    _autoExposureBlackSkyTrim.Value));
-            int scanStart = Mathf.Clamp(
-                Mathf.FloorToInt(count * 0.04f),
-                1,
-                Mathf.Max(1, count - 1));
-            int scanLimit = Mathf.Clamp(
-                Mathf.FloorToInt(count * 0.7f),
-                scanStart,
-                Mathf.Max(scanStart, count - 1));
-            float largestGap = 0f;
-            int largestGapIndex = -1;
-            for (int i = scanStart; i < scanLimit; i++)
-            {
-                float gap = _meterLumaScratch[i + 1] -
-                            _meterLumaScratch[i];
-                if (gap > largestGap)
-                {
-                    largestGap = gap;
-                    largestGapIndex = i;
-                }
-            }
-
-            int gapTrim = 0;
-            if (largestGapIndex >= 0 &&
-                largestGap >= 0.03f &&
-                largestGapIndex < count / 2)
-            {
-                gapTrim = largestGapIndex + 1;
-            }
-
-            int detectedTrim = darkFraction >= 0.18f
-                ? Mathf.Max(gapTrim, darkCount)
-                : gapTrim;
-            int darkTrim = Mathf.Max(baseTrim, detectedTrim);
-            darkTrim = Mathf.Clamp(
-                darkTrim,
-                0,
-                Mathf.FloorToInt(count * 0.65f));
             int highlightTrim = Mathf.Clamp(
                 Mathf.RoundToInt(count * 0.02f),
                 0,
                 Mathf.Max(0, count / 4));
-            int start = Mathf.Clamp(darkTrim, 0, count - 1);
+            int start = 0;
             int end = Mathf.Clamp(
                 count - highlightTrim,
                 start + 1,
                 count);
             _autoExposureIncludedSamples = end - start;
-            _autoExposureBlackCutoff = start > 0
-                ? _meterLumaScratch[start]
-                : 0f;
+            _autoExposureBlackCutoff = 0f;
             _autoExposureTrimmedLuma = WeightedLumaAverage(start, end);
-            _autoExposureSkyFraction = Mathf.Clamp01(darkFraction);
-            _autoExposureSkyTrim = Mathf.Clamp01(
-                darkTrim / (float)Mathf.Max(1, count));
-            _autoExposureSkyDominant =
-                darkFraction >= 0.5f ||
-                (end - start) < count * 0.25f;
 
-            float targetPrePolarity = _autoExposureSkyDominant
-                ? TargetPrePolarity(AutoExposureSkyTarget)
-                : TargetPrePolarity(target);
+            float targetPrePolarity = TargetPrePolarity(target);
             float ev = FindExposureEvForSamples(
                 targetPrePolarity,
                 start,
@@ -10560,6 +10639,7 @@ namespace SeeThroughAirframe
             _autoExposureSkyFraction = 0f;
             _autoExposureSkyTrim = 0f;
             _autoExposureSkyDominant = false;
+            _autoExposureSkyHold = false;
             _autoExposureTargetClamped = false;
             float targetPrePolarity = TargetPrePolarity(target);
             float low = AutoExposureMinEv;
@@ -10730,7 +10810,9 @@ namespace SeeThroughAirframe
                 " skyTrim=" + (_autoExposureSkyTrim * 100f).ToString("0") +
                 "%" +
                 " targetMode=" +
-                (_autoExposureSkyDominant ? "SKY" : "SCENE") +
+                (_autoExposureSkyHold
+                    ? "SKY HOLD"
+                    : _autoExposureSkyDominant ? "SKY" : "SCENE") +
                 (_autoExposureTargetClamped ? " CLAMP" : string.Empty) +
                 " cut=" + _autoExposureBlackCutoff.ToString("0.0000") +
                 " samples=" + _autoExposureIncludedSamples +
@@ -11076,6 +11158,7 @@ namespace SeeThroughAirframe
                     _targetMaxScreenSize.Value,
                     markerScale,
                     markerAspect,
+                    _zoom,
                     refreshCandidates);
                 _performance?.End(PerfSection.Outlines);
             }
@@ -11686,6 +11769,29 @@ namespace SeeThroughAirframe
             return false;
         }
 
+        private void UpdateThermalEffectMask()
+        {
+            bool active =
+                _sessionActive &&
+                _flirBlend > 0.001f &&
+                GetEffectiveVisionMode() == SeeThroughMode.FLIR &&
+                _hotEffects != null &&
+                _hotEffects.Value;
+            _thermalEffectMask?.Update(
+                active,
+                _flirRig != null ? _flirRig.Camera : null,
+                _profileAircraft,
+                _effectFadeOut != null
+                    ? _effectFadeOut.Value
+                    : 1.5f,
+                _zoom,
+                _effectMaskDamageSmoke != null &&
+                _effectMaskDamageSmoke.Value,
+                _effectMaskMaxHeatBlurSize != null
+                    ? _effectMaskMaxHeatBlurSize.Value
+                    : 0.75f);
+        }
+
         private void UpdateSensorEffects(Aircraft aircraft)
         {
             if (_sensorEffects == null)
@@ -11856,6 +11962,11 @@ namespace SeeThroughAirframe
             Shader.SetGlobalFloat(
                 PilotVisionGlobals.VisionMode,
                 (float)toneMode);
+            Shader.SetGlobalFloat(
+                PilotVisionGlobals.HotEffects,
+                toneMode == SeeThroughMode.FLIR && _hotEffects.Value
+                    ? 1f
+                    : 0f);
 
             switch (toneMode)
             {
@@ -12993,6 +13104,21 @@ namespace SeeThroughAirframe
                 : (_flirBaseFov.Value > 0.1f
                     ? _flirBaseFov.Value
                     : _hmdVerticalFov.Value);
+            return Mathf.Clamp(baseFov, 5f, 120f);
+        }
+
+        private float GetFlirBaseFov()
+        {
+            float baseFov = GetPodBaseFov();
+            if (IsArCanopyActive())
+            {
+                Camera feed = GetFeedCamera();
+                if (feed != null && feed.fieldOfView > 0.1f)
+                {
+                    baseFov = feed.fieldOfView;
+                }
+            }
+
             return Mathf.Clamp(baseFov, 5f, 120f);
         }
 
@@ -15724,11 +15850,38 @@ namespace SeeThroughAirframe
             AddReportEntry(entries, "Auto Exposure", _autoExposure.Value);
             AddReportEntry(entries, "Metering", _autoExposureMetering.Value);
             AddReportEntry(entries, "Metering Region", _autoExposureMeteringRegion.Value);
-            AddReportEntry(entries, "Sky Rejection", _autoExposureBlackSkyTrim.Value);
-            AddReportEntry(entries, "Sky Fraction", _autoExposureSkyFraction);
+            AddReportEntry(
+                entries,
+                "Sky Rejection (legacy)",
+                _autoExposureBlackSkyTrim.Value);
+            AddReportEntry(entries, "Sky Mask Fraction", _autoExposureSkyFraction);
+            AddReportEntry(
+                entries,
+                "Sky Samples",
+                _flirMetering != null
+                    ? _flirMetering.SkySampleCount
+                    : 0);
+            AddReportEntry(
+                entries,
+                "Scene Samples",
+                _flirMetering != null
+                    ? _flirMetering.SceneSampleCount
+                    : 0);
+            AddReportEntry(
+                entries,
+                "Effect Samples",
+                _flirMetering != null
+                    ? _flirMetering.EffectSampleCount
+                    : 0);
+            AddReportEntry(entries, "Sky Hold", _autoExposureSkyHold);
             AddReportEntry(entries, "Sky Trim", _autoExposureSkyTrim);
             AddReportEntry(entries, "Sky Dominant", _autoExposureSkyDominant);
-            AddReportEntry(entries, "Sky Target Mode", _autoExposureSkyDominant ? "Sky" : "Scene");
+            AddReportEntry(
+                entries,
+                "Sky Target Mode",
+                _autoExposureSkyHold
+                    ? "Sky Hold"
+                    : _autoExposureSkyDominant ? "Sky" : "Scene");
             AddReportEntry(entries, "EV Clamped", _autoExposureTargetClamped);
             AddReportEntry(entries, "Brightness Target", _autoExposureBrightnessTarget.Value);
             AddReportEntry(entries, "Brightness Target Effective", _autoExposureEffectiveTarget);
@@ -15879,6 +16032,13 @@ namespace SeeThroughAirframe
                 "Effective Feed Rate",
                 _effectiveFeedRate);
             AddReportEntry(entries, "Feed Renders", _feedRenderCount);
+            AddReportEntry(entries, "Zoom Requested", _zoom);
+            AddReportEntry(entries, "Zoom Base FOV", _feedBaseFov);
+            AddReportEntry(entries, "Feed FOV", _flirRig != null && _flirRig.Camera != null
+                ? _flirRig.Camera.fieldOfView
+                : 0f);
+            AddReportEntry(entries, "Effective Zoom", _feedEffectiveZoom);
+            AddReportEntry(entries, "Zoom FOV Clamped", _zoomFovClamped);
 
             if (_isolation != null)
             {
@@ -16177,9 +16337,119 @@ namespace SeeThroughAirframe
             AddReportEntry(entries, "Require LOS", _targetRequireLineOfSight.Value);
             AddReportEntry(entries, "Max Range", _targetMaxRange.Value);
             AddReportEntry(entries, "Max Count", _targetMaxCount.Value);
+            AddReportEntry(entries, "KROP Detected", _kropDetected);
+            AddReportEntry(entries, "KROP DLL", _kropVersion);
+            AddReportEntry(entries, "Hot Effects", _hotEffects.Value);
+            AddReportEntry(entries, "Effect Fade Out", _effectFadeOut.Value);
+            AddReportEntry(entries, "Effect Mask Damage/Missile Smoke", _effectMaskDamageSmoke.Value);
+            AddReportEntry(entries, "Effect Mask Max Heat Blur Size", _effectMaskMaxHeatBlurSize.Value);
+            AddReportEntry(entries, "Effect Mask Heat Blur", _thermalEffectMask != null
+                ? _thermalEffectMask.HeatBlurCount
+                : 0);
+            AddReportEntry(entries, "Effect Mask Heat Blur Skipped", _thermalEffectMask != null
+                ? _thermalEffectMask.HeatBlurSkippedCount
+                : 0);
+            AddReportEntry(entries, "Effect Mask Active", _thermalEffectMask != null && _thermalEffectMask.Active);
+            AddReportEntry(entries, "Effect Mask Sources", _thermalEffectMask != null
+                ? _thermalEffectMask.SourceCount
+                : 0);
+            AddReportEntry(entries, "Effect Mask Masked", _thermalEffectMask != null
+                ? _thermalEffectMask.MaskSourceCount
+                : 0);
+            AddReportEntry(entries, "Effect Mask Particles", _thermalEffectMask != null
+                ? _thermalEffectMask.ParticleCount
+                : 0);
+            AddReportEntry(entries, "Effect Mask Meshes", _thermalEffectMask != null
+                ? _thermalEffectMask.MeshCount
+                : 0);
+            AddReportEntry(entries, "Effect Mask Trails", _thermalEffectMask != null
+                ? _thermalEffectMask.TrailCount
+                : 0);
+            AddReportEntry(entries, "Effect Mask In Range", _thermalEffectMask != null
+                ? _thermalEffectMask.InRangeCount
+                : 0);
+            AddReportEntry(entries, "Effect Mask Out Of Range", _thermalEffectMask != null
+                ? _thermalEffectMask.OutOfRangeCount
+                : 0);
+            AddReportEntry(entries, "Effect Mask Hot", _thermalEffectMask != null
+                ? _thermalEffectMask.HotCount
+                : 0);
+            AddReportEntry(entries, "Effect Mask Cold", _thermalEffectMask != null
+                ? _thermalEffectMask.ColdCount
+                : 0);
+            AddReportEntry(entries, "Effect Mask Faded", _thermalEffectMask != null
+                ? _thermalEffectMask.FadedCount
+                : 0);
+            AddReportEntry(entries, "Effect Mask Hidden", _thermalEffectMask != null
+                ? _thermalEffectMask.HiddenCount
+                : 0);
+            AddReportEntry(entries, "Effect Mask Drawn", _thermalEffectMask != null
+                ? _thermalEffectMask.MaskDrawnCount
+                : 0);
+            AddReportEntry(entries, "Effect Mask Names", _thermalEffectMask != null
+                ? _thermalEffectMask.BuildSummary()
+                : string.Empty);
+            AddReportEntry(entries, "Effect Mask Masked Names", _thermalEffectMask != null
+                ? _thermalEffectMask.BuildMaskSummary()
+                : string.Empty);
+            AddReportEntry(entries, "KROP Effects", _thermalEffectMask != null
+                ? _thermalEffectMask.KropCount
+                : 0);
+            AddReportEntry(entries, "KROP Effect Names", _thermalEffectMask != null
+                ? _thermalEffectMask.BuildKropSummary()
+                : string.Empty);
+            AddReportEntry(entries, "Effect Mask Heat Names", _thermalEffectMask != null
+                ? _thermalEffectMask.BuildHeatSummary()
+                : string.Empty);
+            AddReportEntry(entries, "Effect Mask Largest", _thermalEffectMask != null
+                ? _thermalEffectMask.BuildLargestSummary()
+                : string.Empty);
+            AddReportEntry(entries, "Effect Mask Texture", _thermalEffectMask != null
+                ? _thermalEffectMask.BuildTextureSummary()
+                : string.Empty);
+            AddReportEntry(entries, "Effect Mask Shape", _thermalEffectMask != null
+                ? _thermalEffectMask.BuildShapeSummary()
+                : string.Empty);
+            AddReportEntry(entries, "Effect Mask Excluded", _thermalEffectMask != null
+                ? _thermalEffectMask.ExcludedCount
+                : 0);
+            AddReportEntry(entries, "Effect Mask Excluded Names", _thermalEffectMask != null
+                ? _thermalEffectMask.BuildExcludedSummary()
+                : string.Empty);
+            AddReportEntry(entries, "Effect Mask Hidden Names", _thermalEffectMask != null
+                ? _thermalEffectMask.BuildHiddenSummary()
+                : string.Empty);
+            AddReportEntry(entries, "Effect Mask Hidden Mesh", _thermalEffectMask != null
+                ? _thermalEffectMask.HiddenMeshCount
+                : 0);
+            AddReportEntry(entries, "Effect Mask Resolution", _thermalEffectMask != null
+                ? _thermalEffectMask.MaskResolution
+                : "none");
+            AddReportEntry(entries, "Effect Mask Unmatched", _thermalEffectMask != null
+                ? _thermalEffectMask.BuildUnmatchedSummary()
+                : string.Empty);
+            AddReportEntry(entries, "Effect Mask Age Ms", _thermalEffectMask != null
+                ? _thermalEffectMask.MaskAgeMs.ToString("0.0")
+                : "-1");
+            AddReportEntry(entries, "Effect Mask Stale", _thermalEffectMask != null && _thermalEffectMask.MaskStale);
+            AddReportEntry(entries, "Effect Mask Error", _thermalEffectMask != null
+                ? _thermalEffectMask.LastError
+                : "none");
             AddReportEntry(entries, "Active Candidates", _outlineTracker != null
                 ? _outlineTracker.ActiveCount
                 : 0);
+            AddReportEntry(entries, "Crosshair Preset", _crosshairEditor != null
+                ? _crosshairEditor.ActivePresetName
+                : "none");
+            AddReportEntry(entries, "Crosshair Source", _crosshairEditor != null
+                ? _crosshairEditor.ActivePresetSource
+                : "none");
+            AddReportEntry(entries, "Crosshair Shapes", _crosshairEditor != null
+                ? _crosshairEditor.ActiveShapeCount
+                : 0);
+            AddReportEntry(entries, "Crosshair Shape Summary", _crosshairEditor != null
+                ? _crosshairEditor.ActiveShapeSummary
+                : string.Empty);
             AddReportEntry(
                 entries,
                 "Mask Collect Rate",
@@ -16232,6 +16502,18 @@ namespace SeeThroughAirframe
                 _outlineTracker != null
                     ? FormatAgeMs(_outlineTracker.LastPublishTime)
                     : "-");
+            AddReportEntry(
+                entries,
+                "Target Zoom Scale",
+                _outlineTracker != null
+                    ? _outlineTracker.LastMarkerZoomScale
+                    : 0f);
+            AddReportEntry(
+                entries,
+                "Target Marker Max Half",
+                _outlineTracker != null
+                    ? _outlineTracker.LastMarkerMaxHalf
+                    : 0f);
             return entries.ToArray();
         }
 
@@ -16554,28 +16836,18 @@ namespace SeeThroughAirframe
         {
             StaUi.BeginCard("Auto Exposure", _autoExposureStatus);
             GUILayout.Label(
-                "Sky rejection: " +
-                (_autoExposureBlackSkyTrim.Value * 100f).ToString("0") +
-                "% minimum, adaptive up to 65%",
-                StaUi.Small);
-            float skyRejection = GUILayout.HorizontalSlider(
-                _autoExposureBlackSkyTrim.Value,
-                0f,
-                0.8f,
-                GUILayout.Width(260f));
-            if (Mathf.Abs(skyRejection - _autoExposureBlackSkyTrim.Value) >
-                0.001f)
-            {
-                _autoExposureBlackSkyTrim.Value = skyRejection;
-            }
-
-            GUILayout.Label(
-                "Sky fraction: " +
+                "Sky mask: " +
                 (_autoExposureSkyFraction * 100f).ToString("0") +
-                "%   Trim: " +
-                (_autoExposureSkyTrim * 100f).ToString("0") +
-                "%   Target: " +
-                (_autoExposureSkyDominant ? "Sky" : "Scene") +
+                "%   Scene: " + (_flirMetering != null
+                    ? _flirMetering.SceneSampleCount.ToString()
+                    : "0") +
+                "   Effects: " + (_flirMetering != null
+                    ? _flirMetering.EffectSampleCount.ToString()
+                    : "0") +
+                "   Target: " +
+                (_autoExposureSkyHold
+                    ? "Sky Hold"
+                    : _autoExposureSkyDominant ? "Sky" : "Scene") +
                 (_autoExposureTargetClamped ? " (clamped)" : string.Empty),
                 StaUi.Small);
             StaUi.Divider();
@@ -16909,6 +17181,14 @@ namespace SeeThroughAirframe
             StaUi.Row("Crosshair age", _outlineTracker != null
                 ? FormatAgeMs(_outlineTracker.LastPublishTime) + " ms"
                 : "-");
+            StaUi.Row("Target marker max", _outlineTracker != null
+                ? _outlineTracker.LastMarkerMaxHalf.ToString("0.000") +
+                  " @ " + _outlineTracker.LastMarkerZoomScale.ToString("0.0") + "x"
+                : "-");
+            StaUi.Row("Marker preset", _crosshairEditor != null
+                ? _crosshairEditor.ActivePresetName +
+                  " / " + _crosshairEditor.ActiveShapeCount + " shapes"
+                : "none");
             StaUi.Row("Mask collect", _contourMaskUpdateRate.Value.ToString("0") + " Hz");
             StaUi.Row("Mask render", _sessionActive ? "feed" : "off");
             StaUi.Row("Mask collect age", FormatAgeMs(_targetMaskLastCollectTime) + " ms");
@@ -16930,6 +17210,67 @@ namespace SeeThroughAirframe
             StaUi.Row("IR active LOD", _irSilhouetteActiveLod.Value ? "on" : "off");
             StaUi.Row("Contour units", _targetMaskContourUnits.Count.ToString());
             StaUi.Row("Contour drawn", _targetMaskContourDrawn.ToString());
+            StaUi.Row("KROP", _kropDetected ? _kropVersion : "not found");
+            StaUi.Row("Hot effects", _hotEffects.Value ? "on" : "off");
+            StaUi.Row(
+                "Damage/missile smoke",
+                _effectMaskDamageSmoke.Value ? "masked" : "normal");
+            StaUi.Row("Heat blur", _thermalEffectMask != null
+                ? _thermalEffectMask.HeatBlurCount + " total / " +
+                  _thermalEffectMask.HeatBlurSkippedCount + " skipped"
+                : "0");
+            StaUi.Row("Effect mask", _thermalEffectMask != null
+                ? _thermalEffectMask.MaskSourceCount +
+                  " / " + _thermalEffectMask.SourceCount +
+                  " sources"
+                : "0");
+            StaUi.Row("Effect mask types", _thermalEffectMask != null
+                ? _thermalEffectMask.ParticleCount + " particle / " +
+                  _thermalEffectMask.MeshCount + " mesh / " +
+                  _thermalEffectMask.TrailCount + " trail"
+                : "0");
+            StaUi.Row("Effect hidden", _thermalEffectMask != null
+                ? _thermalEffectMask.HiddenCount.ToString()
+                : "0");
+            StaUi.Row("Effect mask drawn", _thermalEffectMask != null
+                ? _thermalEffectMask.MaskDrawnCount.ToString()
+                : "0");
+            StaUi.Row("KROP effects", _thermalEffectMask != null
+                ? _thermalEffectMask.KropCount.ToString()
+                : "0");
+            StaUi.Row("Effect heat", _thermalEffectMask != null
+                ? _thermalEffectMask.HotCount + " hot / " +
+                  _thermalEffectMask.ColdCount + " cold"
+                : "0");
+            StaUi.Row("Effect largest", _thermalEffectMask != null
+                ? _thermalEffectMask.BuildLargestSummary()
+                : "none");
+            StaUi.Row("Effect excluded", _thermalEffectMask != null
+                ? _thermalEffectMask.ExcludedCount + " / " +
+                  _thermalEffectMask.BuildExcludedSummary()
+                : "0");
+            StaUi.Row("Effect hidden mesh", _thermalEffectMask != null
+                ? _thermalEffectMask.HiddenMeshCount.ToString()
+                : "0");
+            StaUi.Row("Effect mask res", _thermalEffectMask != null
+                ? _thermalEffectMask.MaskResolution
+                : "none");
+            StaUi.Row("Crosshair source", _crosshairEditor != null
+                ? _crosshairEditor.ActivePresetSource
+                : "none");
+            if (_thermalEffectMask != null &&
+                !string.IsNullOrEmpty(_thermalEffectMask.LastError))
+            {
+                StaUi.Row("Effect mask error", _thermalEffectMask.LastError);
+            }
+            StaUi.Row("Sky mask", (_autoExposureSkyFraction * 100f).ToString("0") + "%");
+            StaUi.Row("Sky samples", _flirMetering != null
+                ? _flirMetering.SkySampleCount.ToString()
+                : "0");
+            StaUi.Row("Effect samples", _flirMetering != null
+                ? _flirMetering.EffectSampleCount.ToString()
+                : "0");
+            StaUi.Row("Sky hold", _autoExposureSkyHold ? "yes" : "no");
             StaUi.Row("AE", _autoExposureStatus);
             StaUi.EndCard();
 
@@ -17826,6 +18167,10 @@ namespace SeeThroughAirframe
                     ? _flirRig.Camera.fieldOfView.ToString("0.0")
                     : "none");
             StaUi.Row("Digital zoom", _zoom.ToString("0.00"));
+            StaUi.Row("Effective zoom", _feedEffectiveZoom.ToString("0.00"));
+            StaUi.Row(
+                "Zoom FOV clamp",
+                _zoomFovClamped ? "yes" : "no");
             StaUi.Row(
                 "Link FLIR FOV",
                 _linkFlirToCockpitFov != null && _linkFlirToCockpitFov.Value
@@ -19440,6 +19785,8 @@ namespace SeeThroughAirframe
             RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
 
             StopFlirSession();
+            _thermalEffectMask?.Dispose();
+            _thermalEffectMask = null;
             _flirMetering?.Dispose();
             _flirMetering = null;
 
