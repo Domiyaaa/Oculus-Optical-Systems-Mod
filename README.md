@@ -5,7 +5,7 @@
 description goes here
 
 > [!CAUTION]
-> Disclaimer: Not a single mortal soul who has roamed this earth has created the code. It was all AI generated via a local model (i.e on local hardware) running Qwen 2.5 Coder, or using Deepseek v4.1 Flash 1017. You have been warned.
+> Disclaimer: Not a single mortal soul who has roamed this earth has created the code. It was all AI generated via a local model (i.e on local hardware) running Qwen 2.5 Coder, or using Deepseek v4.1 Flash 1017. You have been warned. (scroll to bottom for more info on how AI was used in this project)
 
 
 ## Head Mounted Display Overlay
@@ -63,3 +63,5 @@ Targeting Pod Mode (TGP) is a head-fixed display in a configurable corner. The c
 • Chappy
 • Phantasm
 • 
+
+## How AI was used in this project
