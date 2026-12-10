@@ -41,20 +41,22 @@ Targeting Pod Mode (TGP) is a head-fixed display in a configurable corner. The c
 • Cloney (VR Testing)
 
 ### Beta Testers:
-• Mangy
-• Jpgamer4045d
+• TOXIC SMOKE
+• JpGamer4045d
+• Motchi
 • Roxx
-• Toxic Smoke
-• Contavious
-• baegel
-• EvilEye
-• juturnas2
+• Baegl
+• >_<CHINA.
+• junturnas2
+• Valepino_IT
+• Plumboner
 • Zac
-• _china.bestgamer
-• valepino_it
-• plumbo_28245
-• bluefox84397
-• Boogie
-• dxxmed.
-• oreo__guy
+• Oreoguy
+• ETSK600
+• Bluefox84397
+• Aid3np3ARC3
+• peco
+• Kermit the hermit
+• Chappy
+• Phantasm
 • 
