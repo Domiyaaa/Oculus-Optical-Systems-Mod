@@ -7,18 +7,22 @@ description goes here
 > [!CAUTION]
 > Disclaimer: Not a single mortal soul who has roamed this earth has created the code. It was all AI generated via a local model (i.e on local hardware) running Qwen 2.5 Coder, or using Deepseek v4.1 Flash 1017. You have been warned. (scroll to bottom for more info on how AI was used in this project)
 
-
-## Head Mounted Display Overlay
+## FEATURES
+### Head Mounted Display Overlay
 ### FLIR
 ### CCTV
 ### LIGHT AMP
 ### TGP (WIP)
 Targeting Pod Mode (TGP) is a head-fixed display in a configurable corner. The camera tracks the selected target. If none are available, itll enter search mode and acquire a target by itself within a 10km range. Shows enemy flight & navigation data. Selected target is contoured by the FLIR mode. 
 > [!WARNING]
-> This feature has been removed from the mod due to instability, planned to be added at a later date
+> This feature has been removed from the mod due to instability, planned to be readded at a later date
+***
 
+### AR CANOPY (WIP)
+> [!WARNING]
+> This feature has been removed from the mod due to instability, planned to be readded at a later date
 
-## AR CANOPY (WIP)
+## Roadmap
 
 ## CUSTOMIZATION & SETTINGS
 
