@@ -32,6 +32,10 @@ Targeting Pod Mode (TGP) is a head-fixed display in a configurable corner. The c
 
 [![Discord](https://img.shields.io/discord/1572364761998303336?logo=discord&label=Discord&color=5865F2)](https://discord.gg/ZDJ4cRQvcZ)
 
+
+## How AI was used in this project
+
+
 ## CREDITS 
 | The Team | watdeydo |
 |---------|-----------|
@@ -72,5 +76,3 @@ Targeting Pod Mode (TGP) is a head-fixed display in a configurable corner. The c
 • Chappy
 • Phantasm
 • 
-
-## How AI was used in this project
