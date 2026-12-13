@@ -22,9 +22,11 @@ Targeting Pod Mode (TGP) is a head-fixed display in a configurable corner. The c
 > [!WARNING]
 > This feature has been removed from the mod due to instability, planned to be readded at a later date
 
-## Roadmap
+
 
 ## CUSTOMIZATION & SETTINGS
+
+## Roadmap
 
 ## FAQ
 
