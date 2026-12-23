@@ -116,4 +116,5 @@ KOMI MADE THE COOL LOGO STUFF THOUGH NO AI
 • Chappy
 • Phantasm
 • .enceladus_
-• 
+• Вольт
+•
