@@ -5,15 +5,17 @@
 This is a visual mod for Nuclear Option that overlays a FLIR display on your HMD. Can be used to look through the airframe, gain a bit more situational awareness, and read thermal signatures of vehicles and terrain. 
 
 > [!CAUTION]
-> Disclaimer: Not a single mortal soul who has roamed this earth has contributed significantly to the code. This mod's code was all AI generated via a local model (i.e on local hardware) running Qwen 2.5 Coder, or using Deepseek v4.1 Flash 1017. You have been warned. [How AI was used in this project](#How-AI-was-used-in-this-project)
+> Disclaimer: Not a single mortal soul who has roamed this earth has contributed significantly to the code. This mod's code was all AI generated via a local model (i.e on local hardware) running Qwen 4, or Deepseek v4.1 flash 1017/1214. You have been warned. [How AI was used in this project](#How-AI-was-used-in-this-project)
 <br/>
 
 ## FEATURES
 ### Head Mounted Display Overlay
 ### FLIR
+Overlays a WHOT/BHOT thermal display. Ground units are hot based on recent movement, guns fired and how long, and environment around it. Can be recolored via the F10 menu.
 ### CCTV
+Overlays a true-color image on the feed.
 ### LIGHT AMP
-
+Overlays a true-color image, however amplified. Very useful for nighttime. 
 
 <br/>
 
