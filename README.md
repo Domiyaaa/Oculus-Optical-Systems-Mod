@@ -60,8 +60,11 @@ A: Yes and no. The feed works, however may be misplaced or not properly tracked.
 ## GALLERY 
 
 <img width="480" height="254" alt="image" src="https://github.com/user-attachments/assets/c79a2418-9dc4-4ab5-ade3-c4253c6da0ff" />
+<img width="341" height="276" alt="image" src="https://github.com/user-attachments/assets/5ac8687b-9af3-452e-bf64-2ed407ae8287" />
 
-Image by Motchi
+
+
+Images by Motchi
 
 Submit screenshots, you may be featured!
 
