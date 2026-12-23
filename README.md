@@ -2,7 +2,7 @@
 
 <img width="250" height="250" alt="Oculus(1)" src="https://github.com/user-attachments/assets/2c6a1a95-809a-4856-8086-41f7182efce3" />
 
-description goes here
+This is a visual mod for Nuclear Option that overlays a FLIR display on your HMD. Can be used to look through the airframe, gain a bit more situational awareness, and read thermal signatures of vehicles and terrain. 
 
 > [!CAUTION]
 > Disclaimer: Not a single mortal soul who has roamed this earth has contributed significantly to the code. This mod's code was all AI generated via a local model (i.e on local hardware) running Qwen 2.5 Coder, or using Deepseek v4.1 Flash 1017. You have been warned. [How AI was used in this project](#How-AI-was-used-in-this-project)
@@ -13,33 +13,45 @@ description goes here
 ### FLIR
 ### CCTV
 ### LIGHT AMP
-### TGP (WIP)
-Targeting Pod Mode (TGP) is a head-fixed display in a configurable corner. The camera tracks the selected target. If none are available, itll enter search mode and acquire a target by itself within a 10km range. Shows enemy flight & navigation data. Selected target is contoured by the FLIR mode. 
-> [!WARNING]
-> This feature has been removed from the mod due to instability, planned to be readded at a later date
-***
-### AR CANOPY (WIP)
-> [!WARNING]
-> This feature has been removed from the mod due to instability, planned to be readded at a later date
 
 
 <br/>
 
-## CUSTOMIZATION & SETTINGS
+## CONTROLS
+| Key | Action |
+| --- | --- |
+| **F9** | Cycle Off / FLIR / CCTV / Light Amp |
+| **F10** | Open/close the settings window |
+| **F1** | Quick actions: Crosshair Settings, Settings, Vision Mode |
+| **F8** | Open/close the crosshair and contour editor |
+| **F11** | Open/close the tester console |
+| **F7** | Reload the configured PNG marker |
+| **F6** | Reset managed colors to default green |
+| **= / - / Home** | Zoom in / zoom out / reset zoom |
 
 <br/>
 
 ## Roadmap
+Planned support for more mods to come in the future, minor visual changes, UI improvements and such 🔥
 
 <br/>
 
 ## FAQ
+Q: Why is my feed completely pink? 
+A: You installed vulkan, and ran nuclear option on DX11. Or you installed the DX11 version, and ran on vulkan.
 
+Q: Is this compatible for TrackIR? 
+A: Yes.
+
+Q: Is this compatible for NOVR? 
+A: Yes and no. The feed works, however may be misplaced or not properly tracked. Fixes are planned in the future, once more information is gathered.
 
 [![Discord](https://img.shields.io/discord/1572364761998303336?logo=discord&label=Discord&color=5865F2)](https://discord.gg/ZDJ4cRQvcZ)
 <br/>
 
 ## How AI was used in this project
+Immensely. LocalAI, (Qwen4, 2.5) was used to great effect. I must say once more that no human code has touched the mod. For advanced debugging/implementation, Deepseek v4.1 flash 1214, 1017 was used. This is a large frontier model and does not run locally.  
+If you have any questions or would like to see my local AI setup, please feel free to join the server and ask. 
 
 <br/>
 
@@ -55,7 +67,7 @@ Targeting Pod Mode (TGP) is a head-fixed display in a configurable corner. The c
 | Spurt | Alpha testing |
 | Tauxi | Alpha testing
 | paintedblacknails | was there :fire: |
-| Dr. Larper | was there :fire: |
+| Dr. Adler | was there :fire: |
 
 ### MVP Testers: 
 • Clip
@@ -81,4 +93,4 @@ Targeting Pod Mode (TGP) is a head-fixed display in a configurable corner. The c
 • Kermit the hermit
 • Chappy
 • Phantasm
-• 
+• .enceladus_
