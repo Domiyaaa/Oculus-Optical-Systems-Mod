@@ -47,14 +47,13 @@ Targeting Pod Mode (TGP) is a head-fixed display in a configurable corner. The c
 | The Team | watdeydo |
 |---------|-----------|
 | Sigorski | AI Slave |
-| Gretchel | AI Slave 2 |
 | FuriousFujin | Lead Dev |
 | Komi | Dev |
-| Faith | Q/A testing | 
-| Florence | Q/A testing (Vulkan) |
-| Jackaroo | Q/A testing |
-| Spurt | Q/A testing |
-| Tauxi | Q/A testing
+| Faith | Alpha testing | 
+| Florence | Alpha testing (Vulkan) |
+| Jackaroo | Alpha testing |
+| Spurt | Alpha testing |
+| Tauxi | Alpha testing
 | paintedblacknails | was there :fire: |
 | Dr. Larper | was there :fire: |
 
