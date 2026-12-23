@@ -58,6 +58,8 @@ A: Yes and no. The feed works, however may be misplaced or not properly tracked.
 Immensely. LocalAI, (Qwen4, 2.5) was used to great effect. I must say once more that no human code has touched the mod. For advanced debugging/implementation, Deepseek v4.1 flash 1214, 1017 was used. This is a large frontier model and does not run locally.  
 If you have any questions or would like to see my local AI setup, please feel free to join the server and ask. 
 
+KOMI MADE THE COOL LOGO STUFF THOUGH NO AI
+
 <br/>
 
 ## CREDITS 
