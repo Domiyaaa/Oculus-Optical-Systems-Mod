@@ -4,6 +4,8 @@
 
 This is a visual mod for Nuclear Option that overlays a FLIR display on your HMD. Can be used to look through the airframe, gain a bit more situational awareness, and read thermal signatures of vehicles and terrain. 
 
+HOW TO INSTALL: Upload the .zip to D:\SteamLibrary\steamapps\common\Nuclear Option\BepInEx\plugins, then extract. 
+
 > [!CAUTION]
 > Disclaimer: Not a single mortal soul who has roamed this earth has contributed significantly to the code. This mod's code was all AI generated via a local model (i.e on local hardware) running Qwen 4, or Deepseek v4.1 flash 1017/1214. You have been warned. [How AI was used in this project](#How-AI-was-used-in-this-project)
 <br/>
