@@ -38,12 +38,15 @@ Planned support for more mods to come in the future, minor visual changes, UI im
 
 ## FAQ
 Q: Why is my feed completely pink? 
+
 A: You installed vulkan, and ran nuclear option on DX11. Or you installed the DX11 version, and ran on vulkan.
 
 Q: Is this compatible for TrackIR? 
+
 A: Yes.
 
 Q: Is this compatible for NOVR? 
+
 A: Yes and no. The feed works, however may be misplaced or not properly tracked. Fixes are planned in the future, once more information is gathered.
 
 [![Discord](https://img.shields.io/discord/1572364761998303336?logo=discord&label=Discord&color=5865F2)](https://discord.gg/ZDJ4cRQvcZ)
