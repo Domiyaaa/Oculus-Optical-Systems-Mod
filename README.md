@@ -57,6 +57,15 @@ A: Yes and no. The feed works, however may be misplaced or not properly tracked.
 [![Discord](https://img.shields.io/discord/1572364761998303336?logo=discord&label=Discord&color=5865F2)](https://discord.gg/ZDJ4cRQvcZ)
 <br/>
 
+## GALLERY 
+
+<img width="480" height="254" alt="image" src="https://github.com/user-attachments/assets/c79a2418-9dc4-4ab5-ade3-c4253c6da0ff" />
+
+Image by Motchi
+
+Submit screenshots, you may be featured!
+
+
 ## How AI was used in this project
 Immensely. LocalAI, (Qwen4, 2.5) was used to great effect. I must say once more that no human code has touched the mod. For advanced debugging/implementation, Deepseek v4.1 flash 1214, 1017 was used. This is a large frontier model and does not run locally.  
 If you have any questions or would like to see my local AI setup, please feel free to join the server and ask. 
@@ -75,7 +84,8 @@ KOMI MADE THE COOL LOGO STUFF THOUGH NO AI
 | Florence | Alpha testing (Vulkan) |
 | Jackaroo | Alpha testing |
 | Spurt | Alpha testing |
-| Tauxi | Alpha testing
+| Tauxi | Alpha testing |
+| Motchi | Chief Aura Officer | 
 | paintedblacknails | was there :fire: |
 | Dr. Adler | was there :fire: |
 
@@ -87,7 +97,6 @@ KOMI MADE THE COOL LOGO STUFF THOUGH NO AI
 ### Beta Testers:
 • TOXIC SMOKE
 • JpGamer4045d
-• Motchi
 • Baegl
 • >_<CHINA.
 • Junturnas2
