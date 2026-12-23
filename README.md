@@ -84,8 +84,8 @@ If you have any questions or would like to see my local AI setup, please feel fr
 • JpGamer4045d
 • Motchi
 • Baegl
-• >_<CHINA
-• junturnas2
+• >_<CHINA.
+• Junturnas2
 • Valepino_IT
 • Plumboner
 • Zac
