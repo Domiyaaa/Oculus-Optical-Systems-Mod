@@ -83,7 +83,6 @@ If you have any questions or would like to see my local AI setup, please feel fr
 • TOXIC SMOKE
 • JpGamer4045d
 • Motchi
-• Roxx
 • Baegl
 • >_<CHINA.
 • junturnas2
