@@ -5,7 +5,7 @@ Shader "SeeThroughAirframe/PilotVisionFeed"
     {
         _MainTex ("Texture", 2D) = "white" {}
         _ZTest ("ZTest", Float) = 8
-        _STARevision ("STA Shader Revision", Float) = 15
+        _STARevision ("STA Shader Revision", Float) = 16
     }
 
     SubShader
@@ -798,7 +798,7 @@ Shader "SeeThroughAirframe/PilotVisionFeed"
                     }
                 }
 
-                return saturate(heat);
+                return saturate(heat * 1.15);
             }
 
             float PilotVisionThermalBodyGlow(float2 uv)
@@ -855,7 +855,7 @@ Shader "SeeThroughAirframe/PilotVisionFeed"
                 }
 
                 return saturate(
-                    glow * _PilotVisionAircraftBodyGlow);
+                    glow * _PilotVisionAircraftBodyGlow * 1.15);
             }
 
             uint PilotVisionDeadPixelHash(uint value)
@@ -986,7 +986,7 @@ Shader "SeeThroughAirframe/PilotVisionFeed"
                         max(source.w, 0.0);
                 }
 
-                return saturate(glow);
+                return saturate(glow * 1.15);
             }
 
             float PilotVisionStartupHash(float2 p)
@@ -2117,8 +2117,8 @@ Shader "SeeThroughAirframe/PilotVisionFeed"
                                 0.0);
                             float3 fillColor = tint *
                                 PilotVisionSrgbToLinear1(
-                                    lerp(0.62, 1.0, heat)) *
-                                intensity;
+                                    lerp(0.68, 1.0, heat)) *
+                                intensity * 1.15;
                             float fillAlpha = saturate(
                                 bodyFillCoverage *
                                 bodyFillAlpha *
@@ -2134,7 +2134,7 @@ Shader "SeeThroughAirframe/PilotVisionFeed"
                             float edgeAlpha = saturate(
                                 bodyFillEdge *
                                 bodyFillAlpha *
-                                0.35 *
+                                0.48 *
                                 heatPresence);
                             if (edgeAlpha > 0.0001)
                             {

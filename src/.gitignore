@@ -1,0 +1,29 @@
+# Track only the source projects
+/*
+!/.gitignore
+!/SeeThroughAirframe/
+!/SeeThroughAirframeShader/
+!/Unity6Probe/
+
+# Mod build output
+/SeeThroughAirframe/bin/
+/SeeThroughAirframe/obj/
+/SeeThroughAirframe/.vs/
+/SeeThroughAirframe/*.user
+/SeeThroughAirframe/*.log
+
+# Unity shader build output
+/SeeThroughAirframeShader/Library/
+/SeeThroughAirframeShader/Logs/
+/SeeThroughAirframeShader/Build/
+/SeeThroughAirframeShader/Build-Vulkan/
+/SeeThroughAirframeShader/UserSettings/
+/SeeThroughAirframeShader/*.log
+/SeeThroughAirframeShader/*.log.prev
+
+# Unity 6 probe build output
+/Unity6Probe/bin/
+/Unity6Probe/obj/
+
+# Release packages stay outside Git
+/dist/

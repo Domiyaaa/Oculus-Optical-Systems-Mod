@@ -85,6 +85,7 @@ namespace SeeThroughAirframe
         private ConfigEntry<KeyboardShortcut> _toggleKey;
         private ConfigEntry<KeyboardShortcut> _resetColorsKey;
         private ConfigEntry<KeyboardShortcut> _settingsKey;
+        private ConfigEntry<bool> _configurationManagerMenu;
         private ConfigEntry<string> _presetDaySnapshot;
         private ConfigEntry<string> _presetNightSnapshot;
         private ConfigEntry<KeyboardShortcut> _presetDayKey;
@@ -328,7 +329,6 @@ namespace SeeThroughAirframe
         private ConfigEntry<bool> _targetEnemyBuildings;
         private ConfigEntry<bool> _targetNeutrals;
         private ConfigEntry<bool> _targetUnknown;
-        private ConfigEntry<bool> _targetRequireLineOfSight;
         private ConfigEntry<float> _targetViewportMargin;
         private ConfigEntry<Color> _targetColor;
         private ConfigEntry<float> _targetMaxRange;
@@ -372,7 +372,6 @@ namespace SeeThroughAirframe
         private ConfigEntry<int> _irGlowMaxSources;
         private ConfigEntry<float> _irGlowMaxRange;
         private ConfigEntry<float> _irGlowUpdateRate;
-        private ConfigEntry<bool> _irGlowRequireLineOfSight;
         private ConfigEntry<bool> _irGlowAircraft;
         private ConfigEntry<bool> _irGlowGround;
         private ConfigEntry<bool> _irGlowShips;
@@ -1302,6 +1301,23 @@ namespace SeeThroughAirframe
                 "Settings Key",
                 new KeyboardShortcut(KeyCode.F10),
                 "Open or close the compact HMD FLIR Overlay settings window. F1 opens the quick-action menu.");
+
+            _configurationManagerMenu = Config.Bind(
+                "General",
+                "Configuration Manager Menu",
+                false,
+                new ConfigDescription(
+                    "Open the tester menu, settings, cycle vision mode, or open the crosshair editor.",
+                    null,
+                    new ConfigurationManagerAttributes
+                    {
+                        Browsable = true,
+                        IsAdvanced = false,
+                        HideSettingName = true,
+                        HideDefaultButton = true,
+                        Order = -1000,
+                        CustomDrawer = DrawConfigurationManagerMenu
+                    }));
 
             _testerConsoleKey = Config.Bind(
                 "Advanced",
@@ -2706,12 +2722,6 @@ namespace SeeThroughAirframe
                 false,
                 "Mark units that cannot be classified as aircraft, ground, ship, or building.");
 
-            _targetRequireLineOfSight = Config.Bind(
-                "Targets",
-                "Require Line Of Sight",
-                true,
-                "Hide markers for targets occluded by terrain or objects.");
-
             _targetViewportMargin = Config.Bind(
                 "Targets",
                 "Viewport Margin",
@@ -3009,12 +3019,6 @@ namespace SeeThroughAirframe
                 new ConfigDescription(
                     "How often heat strengths are refreshed. Their screen positions still update every frame.",
                     new AcceptableValueRange<float>(2f, 30f)));
-
-            _irGlowRequireLineOfSight = Config.Bind(
-                "IR Glow",
-                "Require Line Of Sight",
-                true,
-                "Hide thermal glow behind terrain and buildings.");
 
             _irGlowAircraft = Config.Bind(
                 "IR Glow",
@@ -5451,8 +5455,8 @@ namespace SeeThroughAirframe
 
         private void ConfigureF1Menu()
         {
-            // F10 is the settings UI. Keep all config entries out of the
-            // legacy BepInEx ConfigurationManager list.
+            // F10 is the full settings UI. Show one compact menu entry in
+            // BepInEx Configuration Manager and keep all other rows hidden.
             ConfigEntryBase[] entries = ConfigEntryUtil.GetAllEntries(Config);
             int hidden = 0;
             for (int i = 0; i < entries.Length; i++)
@@ -5470,13 +5474,24 @@ namespace SeeThroughAirframe
                     continue;
                 }
 
+                if (ReferenceEquals(entry, _configurationManagerMenu))
+                {
+                    attributes.Browsable = true;
+                    attributes.IsAdvanced = false;
+                    attributes.Order = -1000;
+                    attributes.HideSettingName = true;
+                    attributes.HideDefaultButton = true;
+                    attributes.CustomDrawer = DrawConfigurationManagerMenu;
+                    continue;
+                }
+
                 attributes.Browsable = false;
                 attributes.IsAdvanced = true;
                 hidden++;
             }
 
             Logger.LogInfo(
-                "F1 legacy config menu disabled; hidden=" + hidden);
+                "Configuration Manager menu enabled; hidden=" + hidden);
         }
 
         private static ConfigurationManagerAttributes
@@ -5530,7 +5545,7 @@ namespace SeeThroughAirframe
             return attributes;
         }
 
-        private void DrawF1QuickActions(ConfigEntryBase entry)
+        private void DrawConfigurationManagerMenu(ConfigEntryBase entry)
         {
             if (_f1ButtonStyle == null ||
                 _f1ButtonFont != _uiBodyFont)
@@ -5544,18 +5559,18 @@ namespace SeeThroughAirframe
 
             GUILayout.BeginVertical();
             if (GUILayout.Button(
-                    "Crosshair Settings",
+                    "Open Testers Menu",
                     _f1ButtonStyle,
                     GUILayout.Height(28f),
                     GUILayout.ExpandWidth(true)))
             {
                 GUI.FocusControl(null);
                 CloseConfigurationManagerWindow();
-                _crosshairEditor?.ShowEditor();
+                SetTesterConsoleOpen(true);
             }
 
             if (GUILayout.Button(
-                    "Settings",
+                    "Open Settings",
                     _f1ButtonStyle,
                     GUILayout.Height(28f),
                     GUILayout.ExpandWidth(true)))
@@ -5566,7 +5581,7 @@ namespace SeeThroughAirframe
             }
 
             string visionLabel =
-                "Vision: " + ModeNames.DisplayName(_currentMode);
+                "Cycle Vision Mode (" + ModeNames.DisplayName(_currentMode) + ")";
             if (GUILayout.Button(
                     visionLabel,
                     _f1ButtonStyle,
@@ -5575,17 +5590,23 @@ namespace SeeThroughAirframe
             {
                 GUI.FocusControl(null);
                 CloseConfigurationManagerWindow();
-                ToggleFlirFromF1();
+                SetVisionMode(
+                    ModeNames.Next(_currentMode),
+                    "Configuration Manager");
+            }
+
+            if (GUILayout.Button(
+                    "Open Crosshair Editor",
+                    _f1ButtonStyle,
+                    GUILayout.Height(28f),
+                    GUILayout.ExpandWidth(true)))
+            {
+                GUI.FocusControl(null);
+                CloseConfigurationManagerWindow();
+                _crosshairEditor?.ShowEditor();
             }
 
             GUILayout.EndVertical();
-        }
-
-        private void ToggleFlirFromF1()
-        {
-            SetVisionMode(
-                ModeNames.Next(_currentMode),
-                "F1");
         }
 
         private void CloseConfigurationManagerWindow()
@@ -10125,7 +10146,6 @@ namespace SeeThroughAirframe
                     _targetEnemyBuildings.Value,
                     _targetNeutrals.Value,
                     _targetUnknown.Value,
-                    _targetRequireLineOfSight.Value,
                     _targetViewportMargin.Value,
                     true,
                     _hmdVisibility,
@@ -12094,7 +12114,6 @@ namespace SeeThroughAirframe
                 MaxSources = _irGlowMaxSources.Value,
                 MaxRange = _irGlowMaxRange.Value,
                 UpdateRate = _irGlowUpdateRate.Value,
-                RequireLineOfSight = _irGlowRequireLineOfSight.Value,
                 Aircraft = _irGlowAircraft.Value,
                 GroundVehicles = _irGlowGround.Value,
                 Ships = _irGlowShips.Value,
@@ -16521,7 +16540,7 @@ namespace SeeThroughAirframe
             AddReportEntry(entries, "Enemy Buildings", _targetEnemyBuildings.Value);
             AddReportEntry(entries, "Neutrals", _targetNeutrals.Value);
             AddReportEntry(entries, "Unknown", _targetUnknown.Value);
-            AddReportEntry(entries, "Require LOS", _targetRequireLineOfSight.Value);
+            AddReportEntry(entries, "Line Of Sight", "Always required");
             AddReportEntry(entries, "Max Range", _targetMaxRange.Value);
             AddReportEntry(entries, "Max Count", _targetMaxCount.Value);
             AddReportEntry(entries, "Active Candidates", _outlineTracker != null
@@ -16602,10 +16621,7 @@ namespace SeeThroughAirframe
                     _thermalMaskRenderer.LastIntensityCount);
             }
 
-            AddReportEntry(
-                entries,
-                "Require LOS",
-                _irGlowRequireLineOfSight.Value);
+            AddReportEntry(entries, "Line Of Sight", "Always required");
             AddReportEntry(entries, "Aircraft", _irGlowAircraft.Value);
             AddReportEntry(entries, "Ground Vehicles", _irGlowGround.Value);
             AddReportEntry(entries, "Ships", _irGlowShips.Value);

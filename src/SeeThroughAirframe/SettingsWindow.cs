@@ -155,6 +155,7 @@ namespace SeeThroughAirframe
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
                 "General/Log Renderer Report",
+                "General/Configuration Manager Menu",
                 "Advanced/Show Performance Stats"
             };
 
@@ -2309,7 +2310,7 @@ namespace SeeThroughAirframe
                 "Target Outlines draws known hostile brackets. Target Marking Mode selects All Enemy " +
                 "Categories, Enemy Aircraft/Ground/Ships (no buildings), or Explicit Targets Only. Enemy " +
                 "Aircraft, Ground Vehicles, Ships, and Buildings enable individual categories. Neutral and " +
-                "Unknown targets are off by default. Require Line Of Sight hides markers occluded by terrain " +
+                "Unknown targets are off by default. Line of sight is always required, so markers occluded by terrain " +
                 "or objects; Viewport Margin expands the edge test around the feed. Show Last Known Targets, " +
                 "range, count, marker style, gap, arm length, rotation, size, marker opacity, and last-known " +
                 "opacity control the brackets. Target Scale Mode selects World Size (distance/radius " +
@@ -2333,12 +2334,12 @@ namespace SeeThroughAirframe
                 "fire builds heat, then it dissipates after firing stops. Ships use throttle/speed/firing heat. " +
                 "Buildings are intentionally excluded and never generate thermal sources. Engine, body, muzzle, " +
                 "and explosion sources are projected into the FLIR feed and checked against terrain/buildings " +
-                "for line of sight. Unit heat is a feathered silhouette filled with the FLIR polarity color: " +
+                "for line of sight; line of sight is always required and cannot be disabled. Unit heat is a feathered silhouette filled with the FLIR polarity color: " +
                 "white in White Hot, black in Black Hot. Explosions use a luminance-based contour that fills the " +
                 "bright fireball core, not a radial ring. Explosions are scanned from active Shockwave effects " +
                 "and scale heat, radius, and duration with yield. The same 0-12 IR scale as the cockpit IR gauge " +
                 "is used. Glow Intensity, Radius Scale, and Softness control effect behavior. Max IR Sources and " +
-                "IR Update Rate control performance. Require Line Of Sight hides sources behind terrain and " +
+                "IR Update Rate control performance. Thermal sources always require line of sight and are hidden behind terrain and " +
                 "buildings. Aircraft/Ground Vehicle/Ship/Explosion toggles enable each class. Body Glow values " +
                 "add a softer hull/airframe fill. Ground/Ship Glow Strength scales those classes. Ground/Ship " +
                 "Idle and Moving/Throttle Heat set the synthetic 0-12 heat; Ground Firing Heat, Firing Heat " +
@@ -2468,7 +2469,7 @@ namespace SeeThroughAirframe
                 "- The FLIR feed is a second scene render and is inherently more expensive than FLIR off.\n" +
                 "- Own-aircraft canopy geometry may appear in the feed depending on aircraft/layers.\n" +
                 "- Auto Exposure meters a downsampled FLIR feed, not a full-resolution GPU histogram.\n" +
-                "- The F10 window is the full themed settings UI; legacy BepInEx ConfigurationManager entries are hidden.\n" +
+                "- The F10 window is the full themed settings UI. F1 opens the BepInEx ConfigurationManager menu with quick actions.\n" +
                 "- Modded aircraft names must be present in the loaded aircraft list before they can be added.");
         }
 
@@ -2587,7 +2588,7 @@ namespace SeeThroughAirframe
                 "F11 does not open: verify the Tester Console Key and check the log for load errors.\n" +
                 "No FLIR feed: enter a cockpit, press F9, confirm the feed shader loaded, and check the bundle " +
                 "next to the DLL.\n" +
-                "No IR glow: enable IR Glow, check class toggles/range/line-of-sight, then inspect F11 > IR Glow.\n" +
+                "No IR glow: enable IR Glow, check class toggles/range, then inspect F11 > IR Glow. Line of sight is always enforced.\n" +
                 "No thermal silhouette: enable Silhouette Fill and opacity, confirm visible IR sources, check " +
                 "polarity, and check F11 > Render/RT for an active thermal mask.\n" +
                 "No fireball contour: lower Fireball Luma Threshold and check F11 > IR Glow.\n" +
@@ -2598,11 +2599,11 @@ namespace SeeThroughAirframe
                 "state.\n" +
                 "FPS spikes: use F11 > Performance, reset, reproduce, and export the report.\n" +
                 "Settings reset: config lives in BepInEx/config/com.yaeger.hmdfliroverlay.openbeta.cfg.\n" +
-                "Legacy BepInEx ConfigurationManager entries are intentionally hidden; use F10 instead.");
+                "F1 opens the BepInEx Configuration Manager menu with Open Testers Menu, Open Settings, Cycle Vision Mode, and Open Crosshair Editor; use F10 for full settings.");
 
             DrawGuideSection(
                 "Known limitations",
-                "F10 is the settings UI; legacy BepInEx ConfigurationManager entries are hidden. FullOverlay is the only cockpit overlay mode. " +
+                "F10 is the full settings UI; F1 opens the BepInEx ConfigurationManager menu with quick actions. FullOverlay is the only cockpit overlay mode. " +
                 "IR heat is polarity white/black, unit heat is a " +
                 "feathered silhouette, and explosions use a luminance fireball contour. IR Glow and Target " +
                 "Contour remain separate controls. F8 now uses a responsive two-column layout with a sticky footer.");
@@ -2612,7 +2613,7 @@ namespace SeeThroughAirframe
         {
             return
                 "HMD FLIR OVERLAY " + SeeThroughAirframePlugin.BuildLabel + " TESTER QUICK GUIDE\n" +
-                "F10: settings. F11: Master Tester Console. F8: crosshair editor.\n" +
+                "F10: settings. F11: Master Tester Console. F8: crosshair editor. F1: Configuration Manager menu.\n" +
                 "RESET: every F10 row and F8 shape/contour setting has a Reset button.\n" +
                 "F8 MARKER: shapes + PNG import/layers share one tab; gap/dash controls only appear for shapes that use them.\n" +
                 "PERFORMANCE: F11 > Performance. Graph = last ~600 frames. Green <=16.7 ms, amber 16.7-20 ms, " +

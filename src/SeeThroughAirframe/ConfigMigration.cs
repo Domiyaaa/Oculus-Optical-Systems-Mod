@@ -145,6 +145,11 @@ namespace SeeThroughAirframe
 
             // Dead Fire Effects fire-mask tuning (the mesh/fire-mask system
             // was removed; only plume controls remain under Fire Effects).
+            text = RemoveSectionLine(
+                text, "Targets", "Require Line Of Sight", ref changed);
+            text = RemoveSectionLine(
+                text, "IR Glow", "Require Line Of Sight", ref changed);
+
             string[] deadFireKeys =
             {
                 "Thermal Fire", "Fire Opacity", "Fire Glow", "Max Fire Range",

@@ -38,7 +38,6 @@ namespace SeeThroughAirframe
         public int MaxSources;
         public float MaxRange;
         public float UpdateRate;
-        public bool RequireLineOfSight;
         public bool Aircraft;
         public bool GroundVehicles;
         public bool Ships;
@@ -347,7 +346,6 @@ namespace SeeThroughAirframe
         private Aircraft _localAircraft;
         private float _nextRebuildTime;
         private int _candidateCursor;
-        private int _losBudget;
         private int _losQueries;
 
         public ThermalGlowSnapshot Snapshot { get; } =
@@ -550,7 +548,6 @@ namespace SeeThroughAirframe
                 (Stopwatch.GetTimestamp() - rebuildStart) * 1000.0 /
                 Stopwatch.Frequency);
             long visibleStart = Stopwatch.GetTimestamp();
-            _losBudget = 4;
             _losQueries = 0;
             UpdateVisibleCandidates(camera, settings);
             Snapshot.VisibleMs = (float)(
@@ -1565,8 +1562,7 @@ namespace SeeThroughAirframe
                 }
 
                 candidate.Selected = false;
-                candidate.Occluded = settings.RequireLineOfSight &&
-                    !HasLineOfSight(camera, candidate);
+                candidate.Occluded = !HasLineOfSight(camera, candidate);
                 _reportCandidates.Add(candidate);
                 if (candidate.Occluded)
                 {
@@ -1843,12 +1839,6 @@ namespace SeeThroughAirframe
                 return cached.Visible;
             }
 
-            if (_losBudget <= 0)
-            {
-                return true;
-            }
-
-            _losBudget--;
             _losQueries++;
 
             Vector3 start = camera.transform.position +

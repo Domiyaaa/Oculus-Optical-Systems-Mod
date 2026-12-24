@@ -208,7 +208,6 @@ namespace SeeThroughAirframe
             bool enemyBuildings,
             bool neutrals,
             bool unknown,
-            bool requireLineOfSight,
             float viewportMargin,
             bool enabled,
             float blend,
@@ -433,8 +432,7 @@ namespace SeeThroughAirframe
                     continue;
                 }
 
-                if (requireLineOfSight &&
-                    !HasLineOfSight(candidate, flirCamera, localAircraft))
+                if (!HasLineOfSight(candidate, flirCamera, localAircraft))
                 {
                     continue;
                 }
