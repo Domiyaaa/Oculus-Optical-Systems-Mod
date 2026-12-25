@@ -856,8 +856,8 @@ namespace SeeThroughAirframe
 
             GUILayout.Label(
                 new GUIContent(
-                    "F11 = tester console",
-                    "F11 opens the live Master Tester Console."),
+                    "F11 = tester console (singleplayer)",
+                    "F11 opens the live Master Tester Console in singleplayer only."),
                 _smallStyle);
             GUILayout.FlexibleSpace();
             GUILayout.Label(
@@ -1227,10 +1227,12 @@ namespace SeeThroughAirframe
                     break;
 
                 case "Advanced":
+                    bool testerConsoleAllowed =
+                        GameManager.gameState == GameState.SinglePlayer;
                     GUILayout.Label(
-                        "F10 is the primary settings UI; F11 opens the live tester console. " +
-                        "Internal migration flags and revisions are hidden from the list and " +
-                        "remain available in the plugin .cfg file.",
+                        "F10 is the primary settings UI; F11 opens the live tester console " +
+                        "(singleplayer only). Internal migration flags and revisions are hidden " +
+                        "from the list and remain available in the plugin .cfg file.",
                         _smallStyle);
                     if (GUILayout.Button(new GUIContent("Export JSON Report", "Write a diagnostic JSON report with config, HMD geometry, target state, AE trace, and logs."), GUILayout.Width(240f)))
                     {
@@ -1238,9 +1240,18 @@ namespace SeeThroughAirframe
                         ShowStatus("Exported tester JSON report.");
                     }
 
-                    if (GUILayout.Button(new GUIContent("Open Master Tester Console (F11)", "Open the live tester console with auto-exposure, HUD, target, and log data."), GUILayout.Width(310f)))
+                    if (testerConsoleAllowed)
                     {
-                        _openTesterConsole?.Invoke();
+                        if (GUILayout.Button(new GUIContent("Open Master Tester Console (F11)", "Open the live tester console with auto-exposure, HUD, target, and log data."), GUILayout.Width(310f)))
+                        {
+                            _openTesterConsole?.Invoke();
+                        }
+                    }
+                    else
+                    {
+                        GUILayout.Label(
+                            "Master Tester Console is disabled outside singleplayer.",
+                            _smallStyle);
                     }
 
                     GUILayout.Space(5f);
@@ -2428,7 +2439,7 @@ namespace SeeThroughAirframe
                 "Log Renderer Report logs own-aircraft renderer isolation. The F10 Advanced tab contains " +
                 "the diagnostics and hidden entries; the plugin .cfg remains available for direct edits. " +
                 "This guide lives on the Guide tab.\n\n" +
-                "F11 opens the Master Tester Console. It shows live auto-exposure, HUD, vision, target, and " +
+                "F11 opens the Master Tester Console in singleplayer only. It shows live auto-exposure, HUD, vision, target, and " +
                 "log data. The console and F10 Advanced tab can export a JSON report with the current config, " +
                 "HMD geometry, target state, AE trace (including desired/error EV and meter age), and recent logs. " +
                 "Reports are saved under BepInEx/plugins/HMDFLIROverlay/Reports. The console can switch " +
@@ -2599,7 +2610,7 @@ namespace SeeThroughAirframe
                 "state.\n" +
                 "FPS spikes: use F11 > Performance, reset, reproduce, and export the report.\n" +
                 "Settings reset: config lives in BepInEx/config/com.yaeger.hmdfliroverlay.openbeta.cfg.\n" +
-                "F1 opens the BepInEx Configuration Manager menu with Open Testers Menu, Open Settings, Cycle Vision Mode, and Open Crosshair Editor; use F10 for full settings.");
+                "F1 opens the BepInEx Configuration Manager menu with Open Testers Menu (singleplayer only), Open Settings, Cycle Vision Mode, and Open Crosshair Editor; use F10 for full settings.");
 
             DrawGuideSection(
                 "Known limitations",

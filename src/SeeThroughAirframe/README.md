@@ -42,7 +42,7 @@ For Vulkan, launch Nuclear Option with `-force-vulkan`; for DirectX 11, use `-fo
 | **F10** | Open/close the settings window |
 | **F1** | BepInEx Configuration Manager menu: Open Testers Menu, Open Settings, Cycle Vision Mode, Open Crosshair Editor |
 | **F8** | Open/close the crosshair and contour editor |
-| **F11** | Open/close the tester console |
+| **F11** | Open/close the tester console (singleplayer only) |
 | **F7** | Reload the configured PNG marker |
 | **F6** | Reset managed colors to default green |
 | **= / - / Home** | Zoom in / zoom out / reset zoom |
@@ -54,7 +54,7 @@ CCTV and Light Amp direct mode keys are unbound by default and can be assigned i
 - **Compatibility:** Built for Nuclear Option 0.35 with Unity 6000.3.28f1 / URP 17.3.0 and BepInEx 5.4.x (x64). Other game, Unity, BepInEx, or graphics-API versions are unsupported. Use the package matching the game's active graphics API.
 - **Performance:** The mod renders an additional feed camera. CCTV and Light Amp also use HDR and shadows, which can reduce FPS in heavy missions, at high feed resolutions/update rates, or with many targets and effects. Use the performance profile, lower feed resolution/rate, or disable optional effects if needed. The Vulkan build uses a performance-first profile with adaptive 30/15 Hz feed throttling.
 - **HUD behavior:** The game's Physical3D HUD stays at its native positions. The mod does not move, mask, cut out, or crop it, so HUD elements may overlap the HMD feed window.
-- **Configuration UI:** **F1** opens the BepInEx Configuration Manager menu with Open Testers Menu, Open Settings, Cycle Vision Mode, and Open Crosshair Editor. **F10** remains the full settings UI. Resetting all settings intentionally preserves keybinds, window layout, and crosshair preset files.
+- **Configuration UI:** **F1** opens the BepInEx Configuration Manager menu with Open Testers Menu (singleplayer only), Open Settings, Cycle Vision Mode, and Open Crosshair Editor. **F10** remains the full settings UI. The F11 Master Tester Console is singleplayer only and closes automatically on leaving singleplayer. Resetting all settings intentionally preserves keybinds, window layout, and crosshair preset files.
 - **Feed clouds:** Volumetric clouds are intentionally not rendered on the vision feed to avoid a second cloud pass and preserve feed frame rate.
 - **Ground cooling:** FLIR **Cloud Ground Cooling** is optional and off by default. It is FLIR-only and depends on the game main-light cloud-shadow cookie; it may do nothing when no cloud-shadow data is available. Snow terrain cooling and terrain-altitude cooling are not included.
 - **Mode scope:** IR heat, thermal silhouettes, fireball shaping, and thermal masks are FLIR-only. CCTV and Light Amp are full-color camera modes and disable those thermal layers. Color presets do not tint CCTV/LightAmp feeds, but still affect the HUD, markers, and other symbology.

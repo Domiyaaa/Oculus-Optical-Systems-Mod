@@ -5558,16 +5558,32 @@ namespace SeeThroughAirframe
             }
 
             GUILayout.BeginVertical();
+            bool testerAllowed = IsTesterConsoleAllowed();
+            Color oldBackground = GUI.backgroundColor;
+            if (!testerAllowed)
+            {
+                GUI.backgroundColor = new Color(0.55f, 0.55f, 0.55f, 1f);
+            }
             if (GUILayout.Button(
-                    "Open Testers Menu",
+                    testerAllowed
+                        ? "Open Testers Menu"
+                        : "Open Testers Menu (Singleplayer Only)",
                     _f1ButtonStyle,
                     GUILayout.Height(28f),
                     GUILayout.ExpandWidth(true)))
             {
-                GUI.FocusControl(null);
-                CloseConfigurationManagerWindow();
-                SetTesterConsoleOpen(true);
+                if (testerAllowed)
+                {
+                    GUI.FocusControl(null);
+                    CloseConfigurationManagerWindow();
+                    SetTesterConsoleOpen(true);
+                }
+                else
+                {
+                    ShowNotification("TESTER CONSOLE: SINGLEPLAYER ONLY");
+                }
             }
+            GUI.backgroundColor = oldBackground;
 
             if (GUILayout.Button(
                     "Open Settings",
@@ -5940,11 +5956,25 @@ namespace SeeThroughAirframe
             HandlePresetKeys();
             HandleHotasActions();
             _settingsWindow?.Update();
-            if (ShortcutDown(_testerConsoleKey.Value) &&
-                (_settingsWindow == null || !_settingsWindow.IsOpen) &&
-                (_crosshairEditor == null || !_crosshairEditor.IsOpen))
+            bool testerAllowed = IsTesterConsoleAllowed();
+            if (!testerAllowed &&
+                (_testerConsoleOpen || _testerConsoleClosing))
             {
-                ToggleTesterConsole();
+                ForceCloseTesterConsole();
+            }
+            else if (ShortcutDown(_testerConsoleKey.Value))
+            {
+                if (!testerAllowed)
+                {
+                    ShowNotification("TESTER CONSOLE: SINGLEPLAYER ONLY");
+                }
+                else if ((_settingsWindow == null ||
+                          !_settingsWindow.IsOpen) &&
+                         (_crosshairEditor == null ||
+                          !_crosshairEditor.IsOpen))
+                {
+                    ToggleTesterConsole();
+                }
             }
 
             if (_testerConsoleOpen &&
@@ -16755,7 +16785,7 @@ namespace SeeThroughAirframe
 
         private void DrawTesterConsole()
         {
-            if (!_testerConsoleOpen)
+            if (!_testerConsoleOpen || !IsTesterConsoleAllowed())
             {
                 return;
             }
@@ -18117,8 +18147,30 @@ namespace SeeThroughAirframe
             }
         }
 
+        private static bool IsTesterConsoleAllowed()
+        {
+            return GameManager.gameState == GameState.SinglePlayer;
+        }
+
+        private void ForceCloseTesterConsole()
+        {
+            if (_testerConsoleOpen)
+            {
+                SetTesterConsoleOpen(false);
+            }
+            if (_testerConsoleOpen)
+            {
+                FinalizeTesterConsoleClose();
+            }
+        }
+
         private void ToggleTesterConsole()
         {
+            if (!IsTesterConsoleAllowed())
+            {
+                ShowNotification("TESTER CONSOLE: SINGLEPLAYER ONLY");
+                return;
+            }
             SetTesterConsoleOpen(!_testerConsoleOpen);
         }
 
@@ -18126,6 +18178,11 @@ namespace SeeThroughAirframe
         {
             if (open)
             {
+                if (!IsTesterConsoleAllowed())
+                {
+                    ShowNotification("TESTER CONSOLE: SINGLEPLAYER ONLY");
+                    return;
+                }
                 if (_testerConsoleOpen && !_testerConsoleClosing)
                 {
                     return;
